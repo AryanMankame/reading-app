@@ -48,10 +48,19 @@ export interface LookOptions {
   specular: number;
   /** Background behind the pages. */
   background: [number, number, number];
+  /** Colour treatment of the page images: as printed, sepia, or dark. */
+  filter: 'none' | 'sepia' | 'dark';
 }
 
 export interface EngineOptions {
   mode: TurnMode;
+  /** One page, or two side by side turning over the spine. */
+  layout: 'single' | 'spread';
+  /**
+   * Page width / height. Pages are fitted into the host with margins.
+   * null: a single page fills the host exactly.
+   */
+  pageAspect: number | null;
   /** Device-pixel-ratio cap for the canvas; the main lever for GPU fill rate. */
   maxPixelRatio: number;
   /** Mesh columns around the cylinder (the flat parts need none). */
@@ -73,6 +82,18 @@ export const LIGHT_LOOK: LookOptions = {
   foldShade: 0.22,
   specular: 0.12,
   background: [0.86, 0.82, 0.75],
+  filter: 'none',
+};
+
+export const SEPIA_LOOK: LookOptions = {
+  backTint: [0.93, 0.89, 0.8],
+  backShowThrough: 0.16,
+  grain: 0.05,
+  shadow: 0.45,
+  foldShade: 0.22,
+  specular: 0.1,
+  background: [0.8, 0.74, 0.63],
+  filter: 'sepia',
 };
 
 export const DARK_LOOK: LookOptions = {
@@ -83,10 +104,13 @@ export const DARK_LOOK: LookOptions = {
   foldShade: 0.3,
   specular: 0.05,
   background: [0.08, 0.075, 0.07],
+  filter: 'none',
 };
 
 export const DEFAULT_OPTIONS: EngineOptions = {
   mode: 'curl',
+  layout: 'single',
+  pageAspect: null,
   maxPixelRatio: 2,
   curlSegments: 48,
   predictionMs: 16,

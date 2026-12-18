@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { TurnController, type TurnFrame } from './controller';
 import { curlPoint } from './curl';
+import type { Layout } from './controller';
 import { DEFAULT_OPTIONS, type Direction, type TurnMode } from './types';
 
 const page = { width: 400, height: 600 };
 
-function setup(mode: TurnMode = 'curl', canTurn = (_d: Direction) => true) {
+function setup(mode: TurnMode = 'curl', canTurn = (_d: Direction) => true, layout: Layout = 'single') {
   const events: string[] = [];
   const c = new TurnController(page, mode, DEFAULT_OPTIONS.physics, {
     canTurn,
@@ -13,6 +14,7 @@ function setup(mode: TurnMode = 'curl', canTurn = (_d: Direction) => true) {
     onCancelled: (d) => events.push(`cancelled:${d}`),
     onTap: (z) => events.push(`tap:${z}`),
   });
+  c.setLayout(layout);
   let now = 0;
   const frames: TurnFrame[] = [];
   const tick = (ms = 1000 / 60) => {
@@ -22,8 +24,8 @@ function setup(mode: TurnMode = 'curl', canTurn = (_d: Direction) => true) {
     return f;
   };
   /** Drag from (x0,y0) to (x1,y1) over `ms` with 8 ms input events, one frame per 16.7 ms. */
-  const drag = (x0: number, y0: number, x1: number, y1: number, ms: number, release = true) => {
-    c.pointerDown(now, x0, y0);
+  const drag = (x0: number, y0: number, x1: number, y1: number, ms: number, release = true, side?: 'left' | 'right') => {
+    c.pointerDown(now, x0, y0, side);
     const steps = Math.max(1, Math.round(ms / 8));
     for (let i = 1; i <= steps; i++) {
       now += 8;
@@ -165,6 +167,55 @@ describe('TurnController', () => {
     // progress falls to ~0, rises a little (bounce), then settles.
     const minIdx = lifts.findIndex((p, i) => i > 0 && p <= Math.min(...lifts) + 1e-9);
     expect(Math.max(...lifts.slice(minIdx))).toBeGreaterThan(lifts[minIdx]!);
+    expect(s.events).toEqual(['cancelled:forward']);
+  });
+
+  describe('two-page spread', () => {
+    it('turns the right page forward over the spine, with a visible landing bounce', () => {
+      const s = setup('curl', () => true, 'spread');
+      s.drag(390, 560, 100, 540, 300, true, 'right');
+      const lifts: number[] = [];
+      while (s.c.busy) {
+        const f = s.tick();
+        if (f?.kind === 'curl') lifts.push(f.curl.progress);
+      }
+      expect(s.events).toEqual(['turned:forward']);
+      // It reaches the left side (progress 1) and bounces before settling.
+      const top = lifts.indexOf(Math.max(...lifts));
+      expect(Math.max(...lifts)).toBeGreaterThan(0.97);
+      expect(Math.min(...lifts.slice(top))).toBeLessThan(Math.max(...lifts));
+    });
+
+    it('turns the left page back in a mirrored frame', () => {
+      const s = setup('curl', () => true, 'spread');
+      // Sheet-frame coordinates: the left page, measured from the spine.
+      s.drag(380, 300, 120, 300, 300, false, 'left');
+      const f = s.tick(0);
+      expect(f).toMatchObject({ kind: 'curl', dir: 'back', flip: true });
+      s.c.pointerUp(s.now, 120, 300);
+      s.settle();
+      expect(s.events).toEqual(['turned:back']);
+    });
+
+    it('taps on the outer edge of either page turn that way', () => {
+      const s = setup('curl', () => true, 'spread');
+      s.c.pointerDown(0, 380, 300, 'left');
+      s.c.pointerUp(50, 380, 300);
+      s.settle();
+      s.c.pointerDown(s.now + 1, 380, 300, 'right');
+      s.c.pointerUp(s.now + 50, 380, 300);
+      s.settle();
+      s.c.pointerDown(s.now + 1, 100, 300, 'right');
+      s.c.pointerUp(s.now + 50, 100, 300);
+      expect(s.events).toEqual(['turned:back', 'turned:forward', 'tap:center']);
+    });
+  });
+
+  it('cancelGesture lets a dragged page fall back', () => {
+    const s = setup();
+    s.drag(380, 560, 150, 520, 300, false);
+    s.c.cancelGesture();
+    s.settle();
     expect(s.events).toEqual(['cancelled:forward']);
   });
 });

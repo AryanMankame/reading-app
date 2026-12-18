@@ -1,26 +1,30 @@
 /**
- * WebGL2 page renderer: the page underneath as a flat quad, the turning page
- * as a mesh bent by the vertex shader.
+ * WebGL2 page renderer.
  *
- * Per frame the CPU only sets a handful of uniforms (axis, n, radius); the
- * mesh itself never changes, so a frame is two draw calls.
+ * At rest: one flat quad per visible page. During a turn: the page across
+ * the spine (spread only), the page revealed underneath, and the turning
+ * sheet, a strip mesh bent by the vertex shader. Per frame the CPU only sets
+ * a handful of uniforms; the mesh never changes.
  */
 import type { TurnFrame } from '../controller';
 import type { EngineOptions, PageSize } from '../types';
 import { link, makeGrain, makeStrip, type Program } from './gl';
-import type { PageBitmaps, Renderer, RenderStats } from './types';
+import { bitmapsOf, rolesFor, type PageViews, type Renderer, type RenderStats, type ViewLayout } from './types';
+import commonGlsl from './shaders/common.glsl?raw';
 import sheetVert from './shaders/sheet.vert.glsl?raw';
 import sheetFrag from './shaders/sheet.frag.glsl?raw';
-import underVert from './shaders/under.vert.glsl?raw';
-import underFrag from './shaders/under.frag.glsl?raw';
+import flatVert from './shaders/flat.vert.glsl?raw';
+import flatFrag from './shaders/flat.frag.glsl?raw';
 
 const GRAIN_SIZE = 128;
+const FILTERS = { none: 0, sepia: 1, dark: 2 } as const;
+const withCommon = (src: string) => src.replace('// #include common', commonGlsl);
 
 export class WebGLRenderer implements Renderer {
   readonly kind = 'webgl2' as const;
   private gl: WebGL2RenderingContext;
   private sheet!: Program;
-  private under!: Program;
+  private flat!: Program;
   private meshVao!: WebGLVertexArrayObject;
   private quadVao!: WebGLVertexArrayObject;
   private meshIndexCount = 0;
@@ -28,7 +32,6 @@ export class WebGLRenderer implements Renderer {
   private grain!: WebGLTexture;
   private blank!: WebGLTexture;
   private textures = new Map<ImageBitmap, WebGLTexture>();
-  private size: PageSize = { width: 1, height: 1 };
   private pixelRatio = 1;
   private lastUploadMs = 0;
   private lost = false;
@@ -70,10 +73,9 @@ export class WebGLRenderer implements Renderer {
 
   private init(): void {
     const gl = this.gl;
-    this.sheet = link(gl, sheetVert, sheetFrag);
-    this.under = link(gl, underVert, underFrag);
+    this.sheet = link(gl, sheetVert, withCommon(sheetFrag));
+    this.flat = link(gl, flatVert, withCommon(flatFrag));
 
-    // Full-page quad for the page underneath.
     this.quadVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.quadVao);
     const quad = gl.createBuffer();
@@ -93,10 +95,10 @@ export class WebGLRenderer implements Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
 
-    // 1x1 white page, used while a page bitmap is not ready.
+    // 1x1 paper-white page, used while a page bitmap is not ready.
     this.blank = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.blank);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([250, 246, 238, 255]));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([252, 250, 246, 255]));
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -124,7 +126,6 @@ export class WebGLRenderer implements Renderer {
   }
 
   resize(size: PageSize, pixelRatio: number): void {
-    this.size = size;
     this.pixelRatio = pixelRatio;
     const w = Math.max(1, Math.round(size.width * pixelRatio));
     const h = Math.max(1, Math.round(size.height * pixelRatio));
@@ -134,10 +135,10 @@ export class WebGLRenderer implements Renderer {
     }
   }
 
-  sync(pages: PageBitmaps): void {
+  sync(views: PageViews): void {
     if (this.lost) return;
     const gl = this.gl;
-    const wanted = new Set([pages.current, pages.next, pages.previous].filter((b): b is ImageBitmap => !!b));
+    const wanted = bitmapsOf(views);
     for (const [bitmap, tex] of this.textures) {
       if (!wanted.has(bitmap)) {
         gl.deleteTexture(tex);
@@ -166,7 +167,7 @@ export class WebGLRenderer implements Renderer {
     return (bitmap && this.textures.get(bitmap)) || this.blank;
   }
 
-  render(pages: PageBitmaps, frame: TurnFrame | null, o: EngineOptions): void {
+  render(views: PageViews, frame: TurnFrame | null, layout: ViewLayout, o: EngineOptions): void {
     if (this.lost) return;
     const gl = this.gl;
     this.ensureMesh(o.curlSegments);
@@ -176,56 +177,93 @@ export class WebGLRenderer implements Renderer {
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    const view = [this.size.width, this.size.height] as const;
-    const page = view; // M1: the page fills the canvas
+    const { page, spineX, top } = layout;
+    const rightRect = [spineX, top, page.width, page.height] as const;
+    const leftRect = [spineX - page.width, top, page.width, page.height] as const;
 
-    // Which page is underneath and which one turns.
-    const forward = frame?.dir === 'forward';
-    const underBitmap = !frame ? pages.current : forward ? pages.next : pages.current;
-    const sheetBitmap = !frame ? null : forward ? pages.current : pages.previous;
+    if (!frame) {
+      if (layout.kind === 'single') {
+        this.drawFlat(views.current[0] ?? null, rightRect, layout, o, null, 0, false);
+      } else {
+        this.drawFlat(views.current[0] ?? null, leftRect, layout, o, null, 0, false);
+        this.drawFlat(views.current[1] ?? null, rightRect, layout, o, null, 0, false);
+      }
+      return;
+    }
 
-    // --- page underneath
-    const u = this.under.u;
-    gl.useProgram(this.under.program);
-    gl.uniform2f(u.uPage!, page[0], page[1]);
-    gl.uniform2f(u.uView!, view[0], view[1]);
-    gl.uniform2f(u.uOrigin!, 0, 0);
+    const roles = rolesFor(views, frame, layout)!;
+    const flip = frame.flip;
+    // The turning side's rect and the side across the spine.
+    const nearRect = layout.kind === 'single' ? rightRect : flip ? leftRect : rightRect;
+    const farRect = flip ? rightRect : leftRect;
+
+    if (layout.kind === 'spread') this.drawFlat(roles.opposite, farRect, layout, o, frame, 3, flip);
+    this.drawFlat(roles.under, nearRect, layout, o, frame, frame.kind === 'curl' ? 1 : 2, flip);
+    this.drawSheet(roles.sheet, roles.sheetBack, layout, o, frame);
+  }
+
+  private drawFlat(
+    bitmap: ImageBitmap | null,
+    rect: readonly [number, number, number, number],
+    layout: ViewLayout,
+    o: EngineOptions,
+    frame: TurnFrame | null,
+    shadowKind: number,
+    flip: boolean,
+  ): void {
+    if (!bitmap && shadowKind !== 1) return; // no page here (e.g. past the last page)
+    const gl = this.gl;
+    const u = this.flat.u;
+    gl.useProgram(this.flat.program);
+    gl.uniform4f(u.uRect!, ...rect);
+    gl.uniform2f(u.uView!, layout.view.width, layout.view.height);
+    gl.uniform2f(u.uSpine!, layout.spineX, layout.top);
+    gl.uniform1i(u.uFlip!, flip ? 1 : 0);
+    gl.uniform2f(u.uPage!, layout.page.width, layout.page.height);
+    gl.uniform1i(u.uFilter!, FILTERS[o.look.filter]);
     gl.uniform1f(u.uShadow!, o.look.shadow);
     gl.uniform1f(u.uGrainAmount!, o.look.grain);
+    gl.uniform1i(u.uShadowKind!, frame ? shadowKind : 0);
     if (frame?.kind === 'curl') {
       const c = frame.curl;
-      gl.uniform1i(u.uMode!, 1);
       gl.uniform2f(u.uAxis!, c.axis.x, c.axis.y);
       gl.uniform2f(u.uN!, c.n.x, c.n.y);
       gl.uniform1f(u.uR!, c.r);
       // Lift rises quickly as the page leaves and fades as it lands.
       gl.uniform1f(u.uLift!, Math.sqrt(Math.sin(Math.PI * Math.min(1, c.progress))));
     } else if (frame?.kind === 'slide') {
-      gl.uniform1i(u.uMode!, 2);
-      gl.uniform1f(u.uSlideEdge!, page[0] + frame.offset);
-    } else {
-      gl.uniform1i(u.uMode!, 0);
+      gl.uniform1f(u.uSlideEdge!, layout.page.width + frame.offset);
     }
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex(underBitmap));
+    gl.bindTexture(gl.TEXTURE_2D, this.tex(bitmap));
     gl.uniform1i(u.uTex!, 0);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.grain);
     gl.uniform1i(u.uGrain!, 2);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
 
-    if (!frame) return;
-
-    // --- the turning page
+  private drawSheet(
+    front: ImageBitmap | null,
+    back: ImageBitmap | null,
+    layout: ViewLayout,
+    o: EngineOptions,
+    frame: TurnFrame,
+  ): void {
+    const gl = this.gl;
     const s = this.sheet.u;
+    const page = layout.page;
     gl.useProgram(this.sheet.program);
-    gl.uniform2f(s.uPage!, page[0], page[1]);
-    gl.uniform2f(s.uView!, view[0], view[1]);
-    gl.uniform2f(s.uOrigin!, 0, 0);
-    // Fold frame: for a slide, a vertical "axis" beyond the right edge so the
+    gl.uniform2f(s.uPage!, page.width, page.height);
+    gl.uniform2f(s.uView!, layout.view.width, layout.view.height);
+    gl.uniform2f(s.uSpine!, layout.spineX, layout.top);
+    gl.uniform1i(s.uFlip!, frame.flip ? 1 : 0);
+    gl.uniform1i(s.uFilter!, FILTERS[o.look.filter]);
+
+    // Fold frame: for a slide, a vertical "axis" beyond the outer edge so the
     // whole page is flat.
-    const axis = frame.kind === 'curl' ? frame.curl.axis : { x: page[0] + 1, y: 0 };
+    const axis = frame.kind === 'curl' ? frame.curl.axis : { x: page.width + 1, y: 0 };
     const n = frame.kind === 'curl' ? frame.curl.n : { x: 1, y: 0 };
     const r = frame.kind === 'curl' ? frame.curl.r : 0;
     gl.uniform1i(s.uMode!, frame.kind === 'curl' ? 1 : 2);
@@ -233,6 +271,7 @@ export class WebGLRenderer implements Renderer {
     gl.uniform2f(s.uN!, n.x, n.y);
     gl.uniform1f(s.uR!, r);
     gl.uniform1f(s.uSlide!, frame.kind === 'slide' ? frame.offset : 0);
+    gl.uniform1i(s.uSlideShowBack!, frame.kind === 'slide' && !!back && frame.progress > 0.5 ? 1 : 0);
     gl.uniform1f(s.uSegments!, o.curlSegments);
     // The page's extent in fold coordinates (s along n, t along the axis),
     // padded by a pixel so the soft edge is not cut off.
@@ -242,9 +281,9 @@ export class WebGLRenderer implements Renderer {
     let tMax = -Infinity;
     for (const [cx, cy] of [
       [0, 0],
-      [page[0], 0],
-      [0, page[1]],
-      [page[0], page[1]],
+      [page.width, 0],
+      [0, page.height],
+      [page.width, page.height],
     ] as const) {
       const sv = (cx - axis.x) * n.x + (cy - axis.y) * n.y;
       const tv = -(cx - axis.x) * n.y + (cy - axis.y) * n.x;
@@ -254,6 +293,16 @@ export class WebGLRenderer implements Renderer {
       tMax = Math.max(tMax, tv);
     }
     gl.uniform4f(s.uRange!, sMin - 1, sMax + 1, tMin - 1, tMax + 1);
+
+    // Texture orientation. The sheet frame runs from the spine outwards, so
+    // a left page (mirrored frame) is sampled mirrored. Its back is seen
+    // from behind once turned over, which mirrors it again (curl), while a
+    // slide shows it without turning it over.
+    const flip = frame.flip;
+    gl.uniform1i(s.uFrontFlipU!, flip ? 1 : 0);
+    gl.uniform1i(s.uBackFlipU!, frame.kind === 'curl' ? (flip ? 0 : 1) : flip ? 1 : 0);
+    gl.uniform1i(s.uHasBack!, back ? 1 : 0);
+
     gl.uniform3f(s.uBackTint!, ...o.look.backTint);
     gl.uniform1f(s.uShowThrough!, o.look.backShowThrough);
     gl.uniform1f(s.uGrainAmount!, o.look.grain);
@@ -261,12 +310,11 @@ export class WebGLRenderer implements Renderer {
     gl.uniform1f(s.uFlapShadow!, o.look.shadow * 0.6);
     gl.uniform1f(s.uSpecular!, o.look.specular);
     gl.uniform1i(s.uWire!, o.debug.wireframe ? 1 : 0);
-    gl.uniform1i(s.uHasBack!, 0);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex(sheetBitmap));
+    gl.bindTexture(gl.TEXTURE_2D, this.tex(front));
     gl.uniform1i(s.uFront!, 0);
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.blank);
+    gl.bindTexture(gl.TEXTURE_2D, back ? this.tex(back) : this.blank);
     gl.uniform1i(s.uBack!, 1);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.grain);

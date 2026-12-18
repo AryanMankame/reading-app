@@ -1,7 +1,8 @@
 #version 300 es
 // Bends the page around the curl cylinder.
 // This is the GPU twin of curlPoint() in pageturn/curl.ts; read the comments
-// there for the geometry. Positions are in page CSS pixels (y down).
+// there for the geometry. Positions are in the sheet frame: CSS pixels from
+// the top of the spine, x across the turning page (mirrored when uFlip = 1).
 //
 // The mesh is aligned with the fold (see docs/adr/0007): column i sits at a
 // fixed distance s from the axis, rows run along the axis. One column for the
@@ -15,8 +16,9 @@ layout(location = 0) in vec2 aGrid; // x: column index 0..segments+2, y: row 0 o
 
 uniform vec2 uPage;    // page size
 uniform vec2 uView;    // canvas size
-uniform vec2 uOrigin;  // page top-left inside the canvas
-uniform int uMode;     // 0 flat, 1 curl, 2 slide
+uniform vec2 uSpine;   // top of the spine in the canvas
+uniform int uFlip;     // 1: sheet frame mirrored (left page turning back)
+uniform int uMode;     // 1 curl, 2 slide
 uniform vec2 uAxis;    // a point on the cylinder axis
 uniform vec2 uN;       // unit normal of the axis, pointing into the lifted part
 uniform float uR;      // cylinder radius
@@ -25,7 +27,7 @@ uniform float uSegments;
 uniform vec4 uRange;   // sMin, sMax, tMin, tMax of the page in (s, t) coordinates
 
 out vec2 vUV;
-out vec2 vXY;      // final position in page pixels
+out vec2 vXY;      // final position, sheet frame
 out float vTheta;  // angle around the cylinder: 0 flat, PI upside down
 out float vS;      // signed distance from the axis on the flat paper
 out vec2 vGrid;
@@ -70,7 +72,8 @@ void main() {
   vS = s;
   vGrid = aGrid;
 
-  vec2 clip = (uOrigin + P.xy) / uView * 2.0 - 1.0;
+  vec2 canvas = vec2(uFlip == 1 ? uSpine.x - P.x : uSpine.x + P.x, uSpine.y + P.y);
+  vec2 clip = canvas / uView * 2.0 - 1.0;
   // Higher z (closer to the viewer) -> smaller depth; flat paper sits at 0.
   float depth = -P.z / (4.0 * uPage.x + 1.0);
   gl_Position = vec4(clip.x, -clip.y, depth, 1.0);

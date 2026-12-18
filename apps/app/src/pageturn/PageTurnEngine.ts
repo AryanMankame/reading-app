@@ -11,21 +11,22 @@
  *
  * It knows nothing about PDF or EPUB: pages are just bitmaps.
  */
-import { TurnController, type TapZone, type TurnFrame } from './controller';
+import { TurnController, type Side, type TapZone, type TurnFrame } from './controller';
 import { FrameStats, type FrameStatsSnapshot } from './FrameStats';
 import { CssRenderer } from './renderers/CssRenderer';
-import type { PageBitmaps, Renderer } from './renderers/types';
+import type { PageViews, Renderer, ViewLayout } from './renderers/types';
 import { WebGLRenderer } from './renderers/WebGLRenderer';
 import { DEFAULT_OPTIONS, type Direction, type EngineOptions, type TurnMode } from './types';
 
-export type { PageBitmaps } from './renderers/types';
+export type { PageViews, View, ViewLayout } from './renderers/types';
 
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : DeepPartial<T[K]>) : T[K] };
 
 interface EngineEvents {
   turned: (dir: Direction) => void;
   cancelled: (dir: Direction) => void;
-  tap: (zone: TapZone) => void;
+  /** A tap that did not turn a page; `point` is in host CSS pixels. */
+  tap: (zone: TapZone, point: { x: number; y: number }) => void;
 }
 
 export interface EngineStats extends FrameStatsSnapshot {
@@ -44,7 +45,18 @@ export class PageTurnEngine {
   private renderer: Renderer;
   private readonly controller: TurnController;
   private readonly frameStats = new FrameStats();
-  private pages: PageBitmaps = { current: null, next: null, previous: null };
+  private views: PageViews = { current: [], next: null, previous: null };
+  private layout: ViewLayout = {
+    kind: 'single',
+    view: { width: 1, height: 1 },
+    page: { width: 1, height: 1 },
+    spineX: 0,
+    top: 0,
+  };
+  private interactive = true;
+  private downPoint = { x: 0, y: 0 };
+  /** Which side the current gesture started on (decides the coordinate frame). */
+  private gestureSide: Side = 'right';
   private listeners: { [K in keyof EngineEvents]: Set<EngineEvents[K]> } = {
     turned: new Set(),
     cancelled: new Set(),
@@ -101,10 +113,10 @@ export class PageTurnEngine {
       this.effectiveMode(),
       this.options.physics,
       {
-        canTurn: (dir) => (dir === 'forward' ? !!this.pages.next : !!this.pages.previous),
+        canTurn: (dir) => (dir === 'forward' ? !!this.views.next : !!this.views.previous),
         onTurned: (dir) => this.handleTurned(dir),
         onCancelled: (dir) => this.emit('cancelled', dir),
-        onTap: (zone) => this.emit('tap', zone),
+        onTap: (zone) => this.emit('tap', zone, this.downPoint),
       },
       this.options.predictionMs,
     );
@@ -127,11 +139,35 @@ export class PageTurnEngine {
     return this.renderer.kind;
   }
 
-  /** The current page and its neighbours. Pass null where there is no page. */
-  setPages(pages: PageBitmaps): void {
-    this.pages = { ...pages };
+  /**
+   * The view on screen and its neighbours. A view is [page] in single
+   * layout and [left, right] in a spread; null where there is no view.
+   */
+  setPages(views: PageViews): void {
+    this.views = { current: views.current, next: views.next, previous: views.previous };
     // Upload now, while nothing moves, so a turn never waits for the GPU.
-    this.renderer.sync(this.pages);
+    this.renderer.sync(this.views);
+    this.requestFrame();
+  }
+
+  /** Where the pages are drawn inside the host (CSS pixels). */
+  getLayout(): ViewLayout {
+    return this.layout;
+  }
+
+  /** Ignore touches (e.g. while the page is zoomed and panning instead). */
+  setInteractive(on: boolean): void {
+    this.interactive = on;
+    if (!on) this.cancelGesture();
+  }
+
+  /** Abandon the current drag; the page falls back. */
+  cancelGesture(): void {
+    if (this.pointerId !== null) {
+      if (this.host.hasPointerCapture(this.pointerId)) this.host.releasePointerCapture(this.pointerId);
+      this.pointerId = null;
+    }
+    this.controller.cancelGesture();
     this.requestFrame();
   }
 
@@ -145,6 +181,7 @@ export class PageTurnEngine {
   setOptions(options: DeepPartial<EngineOptions>): void {
     const antialiasBefore = this.options.antialias;
     this.options = merge(this.options, options);
+    this.controller.setLayout(this.options.layout);
     this.controller.setMode(this.effectiveMode());
     this.controller.setPhysics(this.options.physics, this.options.predictionMs);
     if (antialiasBefore !== this.options.antialias) {
@@ -188,15 +225,15 @@ export class PageTurnEngine {
     return this.controller.busy;
   }
 
-  /** The pages currently set (read-only view, for the app and tests). */
-  get currentPages(): Readonly<PageBitmaps> {
-    return this.pages;
+  /** The views currently set (read-only, for the app and tests). */
+  get currentPages(): Readonly<PageViews> {
+    return this.views;
   }
 
   /** Test hook: draw the current state and read back pixel colours (CSS coordinates). */
   debugReadPixels(points: { x: number; y: number }[]): [number, number, number][] | null {
     if (!this.renderer.readPixels) return null;
-    this.renderer.render(this.pages, this.lastFrame, this.options);
+    this.renderer.render(this.views, this.lastFrame, this.layout, this.options);
     return this.renderer.readPixels(points);
   }
 
@@ -222,13 +259,13 @@ export class PageTurnEngine {
   }
 
   private handleTurned(dir: Direction): void {
-    // Shift the pages ourselves so the very next frame already shows the new
+    // Shift the views ourselves so the very next frame already shows the new
     // page; the app then supplies the new neighbour through setPages().
-    const p = this.pages;
-    this.pages =
+    const v = this.views;
+    this.views =
       dir === 'forward'
-        ? { previous: p.current, current: p.next, next: null }
-        : { next: p.current, current: p.previous, previous: null };
+        ? { previous: v.current, current: v.next ?? [], next: null }
+        : { next: v.current, current: v.previous ?? [], previous: null };
     this.emit('turned', dir);
   }
 
@@ -237,7 +274,7 @@ export class PageTurnEngine {
   };
 
   private handleContextRestored(): void {
-    this.renderer.sync(this.pages);
+    this.renderer.sync(this.views);
     this.requestFrame();
   }
 
@@ -246,22 +283,38 @@ export class PageTurnEngine {
     const size = { width: Math.max(1, this.rect.width), height: Math.max(1, this.rect.height) };
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.options.maxPixelRatio);
     this.renderer.resize(size, this.pixelRatio);
-    this.controller.setPage(size);
+    this.layout = computeLayout(size, this.options.layout, this.options.pageAspect);
+    this.controller.setLayout(this.options.layout);
+    this.controller.setPage(this.layout.page);
     this.requestFrame();
   }
 
-  private toPage(e: PointerEvent): { x: number; y: number } {
+  /** Host coordinates of a pointer event. */
+  private toHost(e: PointerEvent): { x: number; y: number } {
     return { x: e.clientX - this.rect.left, y: e.clientY - this.rect.top };
   }
 
+  /** Host coordinates -> the turning sheet's frame (see TurnFrame). */
+  private toSheet(p: { x: number; y: number }): { x: number; y: number } {
+    const { spineX, top } = this.layout;
+    const mirrored = this.layout.kind === 'spread' && this.gestureSide === 'left';
+    return { x: mirrored ? spineX - p.x : p.x - spineX, y: p.y - top };
+  }
+
   private onPointerDown = (e: PointerEvent) => {
+    if (!this.interactive) return;
     if (this.pointerId !== null || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
     this.pointerId = e.pointerId;
     this.rect = this.host.getBoundingClientRect();
     this.host.setPointerCapture(e.pointerId);
-    const p = this.toPage(e);
+    const h = this.toHost(e);
+    this.downPoint = h;
+    const { spineX, page } = this.layout;
+    this.gestureSide =
+      this.layout.kind === 'spread' ? (h.x >= spineX ? 'right' : 'left') : h.x - spineX >= page.width / 2 ? 'right' : 'left';
+    const p = this.toSheet(h);
     this.lastInputTime = e.timeStamp;
-    this.controller.pointerDown(e.timeStamp, p.x, p.y);
+    this.controller.pointerDown(e.timeStamp, p.x, p.y, this.gestureSide);
   };
 
   private onPointerMove = (e: PointerEvent) => {
@@ -271,7 +324,7 @@ export class PageTurnEngine {
     // and the prediction much better.
     const samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
     for (const s of samples.length ? samples : [e]) {
-      const p = this.toPage(s);
+      const p = this.toSheet(this.toHost(s));
       this.controller.pointerMove(s.timeStamp, p.x, p.y);
     }
     this.lastInputTime = e.timeStamp;
@@ -281,7 +334,7 @@ export class PageTurnEngine {
   private onPointerUp = (e: PointerEvent) => {
     if (e.pointerId !== this.pointerId) return;
     this.pointerId = null;
-    const p = this.toPage(e);
+    const p = this.toSheet(this.toHost(e));
     this.controller.pointerUp(e.timeStamp, p.x, p.y);
     this.requestFrame();
   };
@@ -305,7 +358,7 @@ export class PageTurnEngine {
     const t0 = performance.now();
     const frame = this.controller.frame(now);
     this.lastFrame = frame;
-    this.renderer.render(this.pages, frame, this.options);
+    this.renderer.render(this.views, frame, this.layout, this.options);
     if (busy) {
       // Only frames that use a new input event say something about latency.
       const fresh =
@@ -317,6 +370,36 @@ export class PageTurnEngine {
     this.wasBusy = this.controller.busy;
     if (this.controller.busy) this.requestFrame();
   };
+}
+
+/**
+ * Fit the page(s) into the host. With no aspect ratio a single page fills
+ * the host (the demo); otherwise pages keep their shape, centred, with a
+ * small margin.
+ */
+export function computeLayout(
+  view: { width: number; height: number },
+  kind: 'single' | 'spread',
+  aspect: number | null,
+): ViewLayout {
+  if (aspect === null || aspect <= 0) {
+    if (kind === 'single') return { kind, view, page: { ...view }, spineX: 0, top: 0 };
+    const w = view.width / 2;
+    return { kind, view, page: { width: w, height: view.height }, spineX: w, top: 0 };
+  }
+  const margin = Math.min(16, view.width * 0.02, view.height * 0.02);
+  const availW = Math.max(1, view.width - 2 * margin);
+  const availH = Math.max(1, view.height - 2 * margin);
+  const across = kind === 'spread' ? 2 : 1;
+  let h = availH;
+  let w = h * aspect;
+  if (w * across > availW) {
+    w = availW / across;
+    h = w / aspect;
+  }
+  const top = (view.height - h) / 2;
+  const spineX = kind === 'spread' ? view.width / 2 : (view.width - w) / 2;
+  return { kind, view, page: { width: w, height: h }, spineX, top };
 }
 
 function preventDefault(e: Event): void {

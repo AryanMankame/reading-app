@@ -4,6 +4,8 @@
 precision highp float;
 precision highp int;
 
+// #include common
+
 in vec2 vUV;
 in vec2 vXY;
 in float vTheta;
@@ -14,6 +16,10 @@ uniform sampler2D uFront;
 uniform sampler2D uBack;
 uniform sampler2D uGrain;
 uniform int uHasBack;       // 1 when the real back page is known (two-page spread)
+uniform int uFrontFlipU;    // sample the front texture mirrored in u
+uniform int uBackFlipU;     // sample the back texture mirrored in u
+uniform int uSlideShowBack; // slide in a spread: show the back page past half-way
+uniform int uFlip;
 uniform int uMode;
 uniform vec2 uPage;
 uniform vec2 uAxis;
@@ -30,15 +36,20 @@ uniform int uWire;
 out vec4 outColor;
 
 const float PI = 3.14159265358979;
-// Light from the top-left, in front of the page (y points down).
-const vec3 L = normalize(vec3(-0.35, -0.5, 1.0));
-const vec3 HALF_VEC = normalize(L + vec3(0.0, 0.0, 1.0));
 const float AMBIENT = 0.55;
 
 // Distance from p to the page rectangle (0 inside).
 float rectDistance(vec2 p) {
   vec2 d = max(max(-p, p - uPage), 0.0);
   return length(d);
+}
+
+vec3 sampleFront(vec2 uv) {
+  return pageFilter(texture(uFront, vec2(uFrontFlipU == 1 ? 1.0 - uv.x : uv.x, uv.y)).rgb);
+}
+
+vec3 sampleBack(vec2 uv) {
+  return pageFilter(texture(uBack, vec2(uBackFlipU == 1 ? 1.0 - uv.x : uv.x, uv.y)).rgb);
 }
 
 void main() {
@@ -48,6 +59,11 @@ void main() {
   float coverage = clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
   if (coverage <= 0.0) discard;
 
+  // Light from the top-left of the screen, in front of the page (y down).
+  // In a mirrored frame, screen-left is +x.
+  vec3 L = normalize(vec3(uFlip == 1 ? 0.35 : -0.35, -0.5, 1.0));
+  vec3 halfVec = normalize(L + vec3(0.0, 0.0, 1.0));
+
   float c = cos(vTheta);
   float sn = sin(vTheta);
   // Normal of the front side on the cylinder: (-sin θ · n, cos θ).
@@ -55,16 +71,18 @@ void main() {
   bool front = c >= 0.0;
 
   vec3 color;
-  if (front) {
-    color = texture(uFront, vUV).rgb;
+  if (uMode == 2) {
+    color = uSlideShowBack == 1 ? sampleBack(vUV) : sampleFront(vUV);
+  } else if (front) {
+    color = sampleFront(vUV);
   } else {
     N = -N;
     if (uHasBack == 1) {
-      color = texture(uBack, vec2(1.0 - vUV.x, vUV.y)).rgb;
+      color = sampleBack(vUV);
     } else {
       // Thin paper: the front print shows through, mirrored by the geometry
       // itself (we sample the same paper point seen from behind), and faded.
-      color = mix(uBackTint, texture(uFront, vUV).rgb, uShowThrough);
+      color = mix(uBackTint, sampleFront(vUV), uShowThrough);
     }
   }
 
@@ -77,7 +95,7 @@ void main() {
     float diffuse = max(dot(N, L), 0.0);
     float light = (AMBIENT + (1.0 - AMBIENT) * diffuse) / (AMBIENT + (1.0 - AMBIENT) * L.z);
     // Soft highlight along the curve (only where the paper is bent).
-    float spec = pow(max(dot(N, HALF_VEC), 0.0), 28.0) * uSpecular * sn;
+    float spec = pow(max(dot(N, halfVec), 0.0), 28.0) * uSpecular * sn;
     color = color * light + spec;
 
     if (vTheta <= 0.0) {

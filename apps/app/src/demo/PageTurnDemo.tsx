@@ -47,10 +47,14 @@ export function PageTurnDemo() {
     if (!engine || !provider) return;
     const i = indexRef.current;
     provider.keepAround(i, KEEP_RADIUS);
+    const view = (j: number) => {
+      const b = provider.peek(j);
+      return b ? [b] : null;
+    };
     engine.setPages({
-      current: provider.peek(i) ?? null,
-      next: i + 1 < PAGE_COUNT ? (provider.peek(i + 1) ?? null) : null,
-      previous: i > 0 ? (provider.peek(i - 1) ?? null) : null,
+      current: [provider.peek(i) ?? null],
+      next: i + 1 < PAGE_COUNT ? view(i + 1) : null,
+      previous: i > 0 ? view(i - 1) : null,
     });
   }, []);
 
