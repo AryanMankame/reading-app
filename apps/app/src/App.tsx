@@ -22,11 +22,14 @@ export function App() {
   return (
     <main className="page">
       <header>
-        <p className="eyebrow">Milestone 0 · web skeleton</p>
+        <p className="eyebrow">Milestone 1 · page-turn engine</p>
         <h1>Reader</h1>
         <p className="lede">
           A local-first reader for technical books and papers. This screen checks that every layer
           of the foundation works in your browser.
+        </p>
+        <p className="lede">
+          <a href="#/pageturn">Open the page-turn demo →</a>
         </p>
       </header>
       {state.status === 'running' && (
