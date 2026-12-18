@@ -12,11 +12,15 @@
 //!    If there are several (a short quote like "the model"), score each by
 //!    how well the text before and after it matches the stored prefix and
 //!    suffix, and by how close it is to where the highlight used to be.
-//! 2. **Fuzzy match.** If the exact quote is gone (a typo was fixed, a
+//! 2. **Same words, different spacing.** A new parser may join two pieces
+//!    with a space where the old one had a line break, or put a space inside
+//!    a formula ("x0" vs "x 0"). Both texts are compared with all whitespace
+//!    removed, and the match is mapped back to the original offsets.
+//! 3. **Fuzzy match.** If the exact quote is gone (a typo was fixed, a
 //!    hyphenation changed), search for the closest approximate match with
 //!    the Bitap algorithm (below) and accept it if few enough characters
 //!    differ.
-//! 3. Otherwise the highlight is **orphaned**: kept, shown in the notes list,
+//! 4. Otherwise the highlight is **orphaned**: kept, shown in the notes list,
 //!    but not drawn.
 //!
 //! Text is handled as UTF-16 code units so that offsets mean exactly what
@@ -97,8 +101,50 @@ pub fn find_quote(
         return best;
     }
 
-    // 2. Fuzzy.
-    fuzzy(text, quote)
+    // 2-3. Same characters ignoring whitespace, then fuzzy, on folded text.
+    let (ftext, map) = fold_ws(text);
+    let (fquote, _) = fold_ws(quote);
+    let fquote = &fquote[..];
+    if fquote.is_empty() || ftext.is_empty() {
+        return None;
+    }
+    let back = |m: QuoteMatch, exact: bool, score: f32| QuoteMatch {
+        start: map[m.start as usize] as u32,
+        end: (map[(m.end as usize).saturating_sub(1).min(map.len() - 1)] + 1) as u32,
+        score,
+        exact,
+    };
+    if let Some(start) = occurrences(&ftext, fquote)
+        .into_iter()
+        .min_by_key(|&s| hint.map_or(0, |h| (map[s] as i64 - h as i64).unsigned_abs()))
+    {
+        let m = QuoteMatch {
+            start: start as u32,
+            end: (start + fquote.len()) as u32,
+            score: 0.74,
+            exact: true,
+        };
+        return Some(back(m, true, 0.74));
+    }
+    fuzzy(&ftext, fquote).map(|m| {
+        let score = m.score;
+        back(m, false, score)
+    })
+}
+
+/// Remove all whitespace. Returns the folded text and, for each of its
+/// units, the offset of that unit in the original.
+fn fold_ws(text: &[u16]) -> (Vec<u16>, Vec<usize>) {
+    let is_ws = |c: u16| matches!(c, 0x20 | 0x09 | 0x0a | 0x0d | 0xa0);
+    let mut out = Vec::with_capacity(text.len());
+    let mut map = Vec::with_capacity(text.len());
+    for (i, &c) in text.iter().enumerate() {
+        if !is_ws(c) {
+            out.push(c);
+            map.push(i);
+        }
+    }
+    (out, map)
 }
 
 /// All start offsets where `needle` occurs exactly.
@@ -319,6 +365,25 @@ mod tests {
         let found = slice(&edited, &m);
         assert!(found.starts_with("Short sessions"), "{found}");
         assert!(found.ends_with("copied page."), "{found}");
+    }
+
+    #[test]
+    fn matches_across_different_whitespace() {
+        // Highlighted when the line broke after "the"; now joined with a space.
+        let t = "Figures are often the clearest  statement of a result.";
+        let m = find(t, "the\nclearest statement", "", "", None).unwrap();
+        assert!(m.exact);
+        assert_eq!(slice(t, &m), "the clearest  statement");
+        // And the other way round.
+        let t2 = "often the\nclearest statement";
+        let m2 = find(t2, "the clearest statement", "", "", None).unwrap();
+        assert_eq!(slice(t2, &m2), "the\nclearest statement");
+        // A space that appeared inside a formula.
+        let t3 = "Sei x 0 ∈ R ein Punkt";
+        assert_eq!(
+            slice(t3, &find(t3, "x0 ∈ R", "", "", None).unwrap()),
+            "x 0 ∈ R"
+        );
     }
 
     #[test]
