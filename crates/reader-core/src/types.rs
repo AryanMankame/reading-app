@@ -122,3 +122,89 @@ mod tests {
         assert!(json["lastOpenedAt"].is_null());
     }
 }
+
+/// How an annotation is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename_all = "lowercase")]
+pub enum HighlightStyle {
+    Highlight,
+    Underline,
+    Strike,
+}
+
+/// The five annotation colours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename_all = "lowercase")]
+pub enum HighlightColor {
+    Yellow,
+    Green,
+    Blue,
+    Pink,
+    Purple,
+}
+
+/// A rectangle on a page, as fractions of the page width and height (0..1),
+/// so it is independent of zoom and screen size.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PageRect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// The part of a highlight on one page: character offsets into that page's
+/// text (UTF-16 units), the exact text there, and where it is drawn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct PagePiece {
+    /// Zero-based page index.
+    pub page: u32,
+    pub start: u32,
+    pub end: u32,
+    pub exact: String,
+    pub rects: Vec<PageRect>,
+}
+
+/// Every way of finding a highlight again (W3C Web Annotation selectors):
+/// the block it is in (from the parser, M4), the quote with its context,
+/// and per-page positions and rectangles.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct HighlightSelectors {
+    pub block_id: Option<String>,
+    pub block_start: Option<u32>,
+    pub block_end: Option<u32>,
+    pub quote: String,
+    /// About 32 characters before the quote.
+    pub prefix: String,
+    /// About 32 characters after the quote.
+    pub suffix: String,
+    pub pieces: Vec<PagePiece>,
+}
+
+/// A highlight, underline or strike-through, with an optional note.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct Highlight {
+    pub id: String,
+    pub book_id: String,
+    pub style: HighlightStyle,
+    pub color: HighlightColor,
+    pub note: Option<String>,
+    /// First page (for sorting and grouping).
+    pub page: u32,
+    pub selectors: HighlightSelectors,
+    /// Could not be found in the text any more; kept, but not drawn.
+    pub orphaned: bool,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+}

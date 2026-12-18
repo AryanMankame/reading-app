@@ -1,5 +1,5 @@
 import { RpcClient } from '../lib/rpc';
-import type { CoreApi, CoreInfo, Greeting } from './CoreApi';
+import type { CoreApi, CoreInfo, Greeting, QuoteMatch, QuoteQuery } from './CoreApi';
 import type { CoreWorkerHandlers } from './core.worker';
 
 /** CoreApi backed by reader-core compiled to WASM, running in a Web Worker. */
@@ -25,6 +25,10 @@ export class WasmCore implements CoreApi {
 
   newId(): Promise<string> {
     return this.rpc.call('newId');
+  }
+
+  findQuotes(queries: QuoteQuery[]): Promise<(QuoteMatch | null)[]> {
+    return this.rpc.call('findQuotes', queries);
   }
 
   dispose(): void {

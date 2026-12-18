@@ -1,7 +1,17 @@
 import type { CoreInfo } from './generated/CoreInfo';
 import type { Greeting } from './generated/Greeting';
+import type { QuoteMatch } from './generated/QuoteMatch';
 
-export type { CoreInfo, Greeting };
+export type { CoreInfo, Greeting, QuoteMatch };
+
+export interface QuoteQuery {
+  text: string;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  /** Old start offset, used to break ties. */
+  hint?: number;
+}
 
 /** Which implementation is serving the core. */
 export type CoreBackend = 'wasm' | 'tauri';
@@ -24,5 +34,10 @@ export interface CoreApi {
   hello(name: string): Promise<Greeting>;
   /** A new random, time-sortable UUID v7 for a database row. */
   newId(): Promise<string>;
+  /**
+   * Find each quote in its text: exact with context first, then fuzzy
+   * (reader-core/src/anchor.rs). null where it cannot be found.
+   */
+  findQuotes(queries: QuoteQuery[]): Promise<(QuoteMatch | null)[]>;
   dispose(): void;
 }

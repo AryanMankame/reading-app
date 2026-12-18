@@ -34,3 +34,16 @@ pub fn uuid_v7(unix_ms: f64, random: &[u8]) -> Result<String, JsError> {
     }
     reader_core::uuid_v7(unix_ms as u64, random).map_err(|e| JsError::new(&e.to_string()))
 }
+
+/// JSON-encoded `QuoteMatch | null`. Texts are UTF-16 (Uint16Array), so the
+/// offsets are JavaScript string indices.
+#[wasm_bindgen(js_name = findQuote)]
+pub fn find_quote(
+    text: &[u16],
+    quote: &[u16],
+    prefix: &[u16],
+    suffix: &[u16],
+    hint: Option<u32>,
+) -> Result<String, JsError> {
+    to_json(&reader_core::find_quote(text, quote, prefix, suffix, hint))
+}

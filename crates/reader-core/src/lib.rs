@@ -9,11 +9,16 @@
 //! M0 only contains the plumbing needed to prove the bridge works end to end:
 //! a version string, a hello call and UUID v7 generation.
 
+pub mod anchor;
 pub mod id;
 pub mod types;
 
+pub use anchor::{QuoteMatch, find_quote};
 pub use id::{IdError, uuid_v7};
-pub use types::{Book, BookFormat, Bookmark, CoreInfo, Greeting, ReadingPos};
+pub use types::{
+    Book, BookFormat, Bookmark, CoreInfo, Greeting, Highlight, HighlightColor, HighlightSelectors,
+    HighlightStyle, PagePiece, PageRect, ReadingPos,
+};
 
 /// Version of this crate, baked in at compile time.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
