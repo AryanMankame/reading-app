@@ -30,6 +30,38 @@ export interface PdfInfo {
   authors: string[];
 }
 
+import { buildPageText, type PageText, type RawRun } from './pageText';
+
+/**
+ * Relative glyph widths of `str` in a font like the PDF's (PDF.js reports
+ * its generic family). Used to place each character within a text run.
+ */
+const widthCache = new Map<string, number>();
+let measureCtx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null;
+function glyphWeights(str: string, family: string): number[] | undefined {
+  if (!measureCtx) {
+    measureCtx =
+      typeof OffscreenCanvas !== 'undefined'
+        ? new OffscreenCanvas(1, 1).getContext('2d')
+        : document.createElement('canvas').getContext('2d');
+    if (!measureCtx) return undefined;
+  }
+  const ctx = measureCtx;
+  const font = `100px ${family}`;
+  if (ctx.font !== font) ctx.font = font;
+  const out = new Array<number>(str.length);
+  for (let i = 0; i < str.length; i++) {
+    const key = family + str[i];
+    let w = widthCache.get(key);
+    if (w === undefined) {
+      w = ctx.measureText(str[i]!).width || 50;
+      widthCache.set(key, w);
+    }
+    out[i] = w;
+  }
+  return out;
+}
+
 export class PdfPasswordError extends Error {
   constructor() {
     super('This PDF is password-protected. Protected PDFs are not supported yet.');
@@ -38,6 +70,10 @@ export class PdfPasswordError extends Error {
 
 export class PdfDocument {
   private sizes = new Map<number, { width: number; height: number }>();
+  /** Recently used page texts with character boxes (bounded: boxes are large). */
+  private texts = new Map<number, Promise<PageText>>();
+  /** Plain page strings for search (small; kept for the whole book). */
+  private strings = new Map<number, string>();
   /** Whether the last render ran in the renderer worker (shown in the debug overlay). */
   lastRenderInWorker = false;
 
@@ -101,6 +137,53 @@ export class PdfDocument {
     } catch {
       return { title: null, authors: [] };
     }
+  }
+
+  /**
+   * The page's text with a box per character (cached). Positions come from
+   * PDF.js text runs mapped through the page's viewport, so rotation and
+   * crop boxes are taken into account.
+   */
+  pageText(index: number): Promise<PageText> {
+    let p = this.texts.get(index);
+    if (p) {
+      // Mark as recently used.
+      this.texts.delete(index);
+      this.texts.set(index, p);
+    } else {
+      p = (async () => {
+        const page = await this.doc.getPage(index + 1);
+        const vp = page.getViewport({ scale: 1 });
+        const content = await page.getTextContent();
+        const runs: RawRun[] = [];
+        for (const item of content.items) {
+          if (!('str' in item)) continue;
+          const tx = pdfjs.Util.transform(vp.transform, item.transform) as number[];
+          const family = content.styles[item.fontName]?.fontFamily ?? 'sans-serif';
+          runs.push({
+            str: item.str,
+            x: tx[4]!,
+            baseline: tx[5]!,
+            width: item.width,
+            height: Math.hypot(tx[2]!, tx[3]!),
+            hasEOL: item.hasEOL,
+            weights: glyphWeights(item.str, family),
+          });
+        }
+        const built = buildPageText(runs, vp.width, vp.height);
+        this.strings.set(index, built.text);
+        return built;
+      })();
+      p.catch(() => this.texts.delete(index));
+      this.texts.set(index, p);
+      while (this.texts.size > 24) this.texts.delete(this.texts.keys().next().value!);
+    }
+    return p;
+  }
+
+  /** Just the text of a page (for search). */
+  async pageString(index: number): Promise<string> {
+    return this.strings.get(index) ?? (await this.pageText(index)).text;
   }
 
   /** The PDF's own table of contents (its "outline"), with targets resolved to pages. */

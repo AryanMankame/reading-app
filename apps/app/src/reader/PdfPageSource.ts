@@ -6,11 +6,18 @@
  *   so memory stays flat however long the book is.
  * - A render that is no longer wanted (the reader jumped away) is cancelled.
  * - `paused` holds new renders back while a page is turning.
+ * - A decorator paints annotations onto pages that have any; the plain
+ *   render is kept, so changing an annotation only repaints, never
+ *   re-renders the PDF.
  */
+import { decorateBitmap, type Decoration } from './annotationPaint';
 import type { PdfDocument } from './PdfDocument';
 
 export class PdfPageSource {
   private ready = new Map<number, ImageBitmap>();
+  private decorated = new Map<number, ImageBitmap>();
+  private decorator: ((index: number) => readonly Decoration[]) | null = null;
+  private decorateVersion = new Map<number, number>();
   private wanted: number[] = [];
   private inFlight: { index: number; controller: AbortController } | null = null;
   private target = { cssWidth: 0, pixelRatio: 1 };
@@ -32,8 +39,40 @@ export class PdfPageSource {
     this.target = { cssWidth: w, pixelRatio };
     this.inFlight?.controller.abort();
     for (const b of this.ready.values()) b.close();
+    for (const b of this.decorated.values()) b.close();
     this.ready.clear();
+    this.decorated.clear();
     this.pump();
+  }
+
+  /** Set the function giving a page's annotations to paint. */
+  setDecorator(fn: (index: number) => readonly Decoration[]): void {
+    this.decorator = fn;
+  }
+
+  /** Annotations on these pages changed: repaint them from the plain render. */
+  invalidate(pages: Iterable<number>): void {
+    for (const i of pages) {
+      const raw = this.ready.get(i);
+      if (raw) void this.decorate(i, raw);
+    }
+  }
+
+  private async decorate(index: number, raw: ImageBitmap): Promise<void> {
+    const version = (this.decorateVersion.get(index) ?? 0) + 1;
+    this.decorateVersion.set(index, version);
+    const decorations = this.decorator?.(index) ?? [];
+    let out: ImageBitmap | null = null;
+    if (decorations.length) out = await decorateBitmap(raw, decorations);
+    // A newer repaint (or eviction) may have happened meanwhile.
+    if (this.decorateVersion.get(index) !== version || this.ready.get(index) !== raw) {
+      out?.close();
+      return;
+    }
+    this.decorated.get(index)?.close();
+    if (out) this.decorated.set(index, out);
+    else this.decorated.delete(index);
+    this.onReady?.(index);
   }
 
   /** Focus on these pages (the visible view) and their neighbours. */
@@ -47,6 +86,8 @@ export class PdfPageSource {
       if (i < lo || i > hi) {
         b.close();
         this.ready.delete(i);
+        this.decorated.get(i)?.close();
+        this.decorated.delete(i);
       }
     }
     // Priority: the visible pages, then outwards (forward first: people
@@ -67,8 +108,9 @@ export class PdfPageSource {
     if (!paused) this.pump();
   }
 
+  /** The page as it should be shown (with annotations), if rendered. */
   peek(index: number): ImageBitmap | undefined {
-    return this.ready.get(index);
+    return this.decorated.get(index) ?? this.ready.get(index);
   }
 
   get pending(): number {
@@ -79,7 +121,9 @@ export class PdfPageSource {
     this.disposed = true;
     this.inFlight?.controller.abort();
     for (const b of this.ready.values()) b.close();
+    for (const b of this.decorated.values()) b.close();
     this.ready.clear();
+    this.decorated.clear();
   }
 
   private pump(): void {
@@ -105,7 +149,8 @@ export class PdfPageSource {
         this.renderTimes.push(performance.now() - t0);
         if (this.renderTimes.length > 30) this.renderTimes.shift();
         this.ready.set(index, bitmap);
-        this.onReady?.(index);
+        if (this.decorator?.(index).length) void this.decorate(index, bitmap);
+        else this.onReady?.(index);
       })
       .catch((err: unknown) => {
         if (!(err instanceof DOMException && err.name === 'AbortError')) console.warn('page render failed', err);
