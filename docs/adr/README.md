@@ -11,3 +11,6 @@ decision, consequences. Superseded records stay, marked as such.
 | [0004](0004-sqlite-everywhere.md) | SQLite on every platform, migrations run from TS | Accepted |
 | [0005](0005-web-storage-opfs-sahpool.md) | Web storage: sqlite-wasm with the OPFS SAH-pool VFS | Accepted |
 | [0006](0006-ids-and-timestamps.md) | UUID v7 ids and `updated_at` on every row | Accepted |
+| [0007](0007-page-curl-math.md) | Page-curl geometry: paper wrapped around a cylinder | Accepted |
+| [0008](0008-render-loop-and-input-latency.md) | Frame loop, input handling and latency | Accepted |
+| [0009](0009-turn-modes-and-fallbacks.md) | Turn modes and fallbacks | Accepted |
