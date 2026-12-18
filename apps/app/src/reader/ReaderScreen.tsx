@@ -10,9 +10,20 @@ import {
   type Theme,
 } from '../app/settings';
 import type { Book, Bookmark } from '../library/BookStore';
+import type { Highlight, HighlightColor, HighlightStyle } from '../library/HighlightStore';
 import { DARK_LOOK, LIGHT_LOOK, PageTurnEngine, SEPIA_LOOK, type LookOptions } from '../pageturn';
+import { AnnotationMenu } from './AnnotationMenu';
+import { paintDecorations, type Decoration } from './annotationPaint';
+import { downloadText, exportMarkdown, slug } from './exportMarkdown';
+import { NotesPanel } from './NotesPanel';
+import { cleanText, hitTest, isOnText, rangeRects, wordAt, type PageText } from './pageText';
 import { PdfDocument, type TocItem } from './PdfDocument';
 import { PdfPageSource } from './PdfPageSource';
+import { SettingsPanel, TocPanel } from './ReaderPanels';
+import { reanchor } from './reanchor';
+import type { SearchHit } from './search';
+import { SearchPanel } from './SearchPanel';
+import { buildSelectors, isEmpty, ordered, type TextPos, type TextRange } from './selection';
 import { autoLayout, nextViewStart, previousViewStart, viewLabel, viewPages, viewStart, type ReaderLayout } from './views';
 import { clampZoom, panBy, zoomAbout, type ZoomState } from './zoom';
 import { ZoomLayer } from './ZoomLayer';
@@ -20,11 +31,20 @@ import './reader.css';
 
 declare global {
   interface Window {
-    __reader?: { engine: PageTurnEngine; page: () => number; layout: () => ReaderLayout; zoomed: () => boolean };
+    __reader?: {
+      engine: PageTurnEngine;
+      page: () => number;
+      layout: () => ReaderLayout;
+      zoomed: () => boolean;
+      /** Host coordinates of a text in the current view (test hook). */
+      locate: (text: string) => Promise<{ x0: number; y0: number; x1: number; y1: number } | null>;
+    };
   }
 }
 
-type Panel = null | 'toc' | 'settings';
+type Panel = null | 'toc' | 'settings' | 'notes' | 'search';
+type Menu = null | { kind: 'selection' } | { kind: 'highlight'; id: string };
+type Box = { x: number; y: number; w: number; h: number };
 
 // Page looks for documents: subtle grain (PDF pages are flat white) and a
 // margin colour matching the app theme (--bg in app.css).
@@ -39,6 +59,8 @@ const ZOOM_CSS_FILTER: Record<Theme, string> = {
   dark: 'invert(0.88) hue-rotate(180deg)',
 };
 const DOUBLE_TAP_MS = 280;
+const LONG_PRESS_MS = 450;
+const MENU_W = 320;
 
 /** Flatten the outline to find the chapter a page belongs to. */
 function chapterFor(toc: TocItem[], page: number): string | null {
@@ -53,25 +75,47 @@ function chapterFor(toc: TocItem[], page: number): string | null {
   return (best as { title: string } | null)?.title ?? null;
 }
 
+/** The annotations to paint on one page. */
+function decorationsFor(highlights: readonly Highlight[], page: number): Decoration[] {
+  const out: Decoration[] = [];
+  for (const h of highlights) {
+    if (h.orphaned) continue;
+    for (const p of h.selectors.pieces) {
+      if (p.page === page) out.push({ style: h.style, color: h.color, rects: p.rects });
+    }
+  }
+  return out;
+}
+
+const pagesOf = (h: Highlight) => h.selectors.pieces.map((p) => p.page);
+
 export function ReaderScreen({ bookId }: { bookId: string }) {
   const settings = useSettings();
   const theme = useResolvedTheme();
   const wrapRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const gotoRef = useRef<HTMLDialogElement>(null);
+  const noteRef = useRef<HTMLDialogElement>(null);
 
   const [book, setBook] = useState<Book | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [start, setStart] = useState(0);
   const [layout, setLayout] = useState<ReaderLayout>('single');
   const [chrome, setChrome] = useState(true);
-  const [panel, setPanel] = useState<Panel>(null);
-  const [tocTab, setTocTab] = useState<'contents' | 'bookmarks'>('contents');
+  const [panel, setPanelState] = useState<Panel>(null);
   const [toc, setToc] = useState<TocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [scrub, setScrub] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [gotoValue, setGotoValue] = useState('');
+  const [selection, setSelection] = useState<TextRange | null>(null);
+  const [menu, setMenu] = useState<Menu>(null);
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
+  const [flash, setFlash] = useState<{ page: number; start: number; end: number } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [textsVersion, setTextsVersion] = useState(0);
 
   // Mutable state shared with event handlers.
   const r = useRef({
@@ -85,10 +129,79 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     saveTimer: 0,
     pendingRefresh: false,
     tapTimer: 0,
+    highlights: [] as Highlight[],
+    texts: new Map<number, PageText>(),
+    selection: null as TextRange | null,
   });
 
   const pageCount = book?.pageCount ?? 0;
+  /** Opening a panel closes any selection or annotation menu. */
+  const setPanel = useCallback((p: Panel) => {
+    if (p) {
+      r.current.selection = null;
+      setSelection(null);
+      setMenu(null);
+      r.current.engine?.setInteractive(!r.current.zoom?.active);
+    }
+    setPanelState(p);
+  }, []);
+  const chapterOf = useCallback((page: number) => chapterFor(toc, page), [toc]);
 
+  const showToast = useCallback((text: string) => {
+    setToast(text);
+    window.setTimeout(() => setToast((t) => (t === text ? null : t)), 2500);
+  }, []);
+
+  // ------------------------------------------------------------ geometry
+  /** Pages of the current view with their rectangles in host coordinates. */
+  const viewRects = useCallback((): { page: number; x: number; y: number; w: number; h: number }[] => {
+    const { engine, start: s, layout: lay, pageCount: n } = r.current;
+    if (!engine || !n) return [];
+    const L = engine.getLayout();
+    const pages = viewPages(s, lay, n);
+    if (lay === 'single') return [{ page: pages[0]!, x: L.spineX, y: L.top, w: L.page.width, h: L.page.height }];
+    const out = [{ page: pages[0]!, x: L.spineX - L.page.width, y: L.top, w: L.page.width, h: L.page.height }];
+    if (pages[1] !== null && pages[1] !== undefined) out.push({ page: pages[1], x: L.spineX, y: L.top, w: L.page.width, h: L.page.height });
+    return out;
+  }, []);
+
+  /** Host point -> page and page fractions. `nearest` picks the closest page when between pages. */
+  const toPage = useCallback(
+    (p: { x: number; y: number }, nearest = false) => {
+      const rects = viewRects();
+      let hit = rects.find((v) => p.x >= v.x && p.x <= v.x + v.w && p.y >= v.y && p.y <= v.y + v.h);
+      if (!hit && nearest && rects.length) {
+        hit = rects.reduce((a, b) => (Math.abs(p.x - (a.x + a.w / 2)) < Math.abs(p.x - (b.x + b.w / 2)) ? a : b));
+      }
+      return hit ? { page: hit.page, fx: (p.x - hit.x) / hit.w, fy: (p.y - hit.y) / hit.h } : null;
+    },
+    [viewRects],
+  );
+
+  /** Page-fraction rectangles on a page -> host rectangles (for overlays and hit tests). */
+  const toHost = useCallback(
+    (page: number, rects: readonly Box[]): Box[] => {
+      const v = viewRects().find((x) => x.page === page);
+      if (!v) return [];
+      return rects.map((rc) => ({ x: v.x + rc.x * v.w, y: v.y + rc.y * v.h, w: rc.w * v.w, h: rc.h * v.h }));
+    },
+    [viewRects],
+  );
+
+  /** Caret under a host point (nearest on the nearest page when `nearest`). */
+  const caretAt = useCallback(
+    (p: { x: number; y: number }, nearest: boolean): TextPos | null => {
+      const at = toPage(p, nearest);
+      if (!at) return null;
+      const t = r.current.texts.get(at.page);
+      if (!t) return null;
+      const offset = hitTest(t, at.fx, at.fy, nearest);
+      return offset === null ? null : { page: at.page, offset };
+    },
+    [toPage],
+  );
+
+  // ------------------------------------------------------------ view
   /** Hand the engine the current view and its neighbours, rendered or not (yet). */
   const refresh = useCallback(() => {
     const { engine, source, start: s, layout: lay, pageCount: n } = r.current;
@@ -117,18 +230,12 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     }, 400);
   }, [bookId]);
 
-  const goTo = useCallback(
-    (page: number) => {
-      const n = r.current.pageCount;
-      if (!n) return;
-      r.current.zoom?.active && exitZoom();
-      r.current.start = viewStart(Math.min(n - 1, Math.max(0, page)), r.current.layout);
-      refresh();
-      savePosition();
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [refresh, savePosition],
-  );
+  const clearSelection = useCallback(() => {
+    r.current.selection = null;
+    setSelection(null);
+    setMenu(null);
+    r.current.engine?.setInteractive(!r.current.zoom?.active);
+  }, []);
 
   const exitZoom = useCallback(() => {
     r.current.zoom?.exit();
@@ -136,27 +243,148 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     setZoomed(false);
   }, []);
 
+  const goTo = useCallback(
+    (page: number) => {
+      const n = r.current.pageCount;
+      if (!n) return;
+      if (r.current.zoom?.active) exitZoom();
+      clearSelection();
+      r.current.start = viewStart(Math.min(n - 1, Math.max(0, page)), r.current.layout);
+      refresh();
+      savePosition();
+    },
+    [refresh, savePosition, exitZoom, clearSelection],
+  );
+
   /** Start zooming the page under `point` (host coordinates). */
   const enterZoom = useCallback(
     (point: { x: number; y: number }) => {
-      const { engine, source, zoom, start: s, layout: lay, pageCount: n } = r.current;
+      const { engine, source, zoom } = r.current;
       if (!engine || !source || !zoom || zoom.active) return null;
-      const L = engine.getLayout();
-      const pages = viewPages(s, lay, n);
-      const right = lay === 'single' || point.x >= L.spineX;
-      const page = lay === 'single' ? pages[0] : right ? pages[1] : pages[0];
-      if (page === null || page === undefined) return null;
-      const x = lay === 'single' || right ? L.spineX : L.spineX - L.page.width;
+      const v = viewRects().find((x) => point.x >= x.x && point.x <= x.x + x.w) ?? viewRects().at(-1);
+      if (!v) return null;
+      clearSelection();
       engine.setInteractive(false);
-      zoom.enter(page, source.peek(page) ?? null, { x, y: L.top, width: L.page.width, height: L.page.height }, ZOOM_CSS_FILTER[theme]);
+      zoom.enter(v.page, source.peek(v.page) ?? null, { x: v.x, y: v.y, width: v.w, height: v.h }, ZOOM_CSS_FILTER[resolvedTheme()]);
       setZoomed(true);
       // The zoomed page gets the whole screen; "Done" stays on top.
       setChrome(false);
       setPanel(null);
       return zoom;
     },
-    [theme],
+    [viewRects, clearSelection],
   );
+
+  // ------------------------------------------------------------ highlights
+  /** Replace the highlight list and repaint the pages that changed. */
+  const applyHighlights = useCallback((next: Highlight[], pages: Iterable<number>) => {
+    r.current.highlights = next;
+    setHighlights(next);
+    r.current.source?.invalidate(new Set(pages));
+  }, []);
+
+  const highlightAt = useCallback(
+    (p: { x: number; y: number }): Highlight | null => {
+      for (const h of r.current.highlights) {
+        if (h.orphaned) continue;
+        for (const piece of h.selectors.pieces) {
+          for (const b of toHost(piece.page, piece.rects)) {
+            if (p.x >= b.x - 2 && p.x <= b.x + b.w + 2 && p.y >= b.y - 2 && p.y <= b.y + b.h + 2) return h;
+          }
+        }
+      }
+      return null;
+    },
+    [toHost],
+  );
+
+  /** A tap in the middle of the page: open a highlight, zoom (double-tap), or show/hide the controls. */
+  const centerTap = useCallback(
+    (point: { x: number; y: number }) => {
+      setFlash(null);
+      const h = highlightAt(point);
+      if (h) {
+        window.clearTimeout(r.current.tapTimer);
+        r.current.tapTimer = 0;
+        r.current.engine?.setInteractive(false);
+        setMenu({ kind: 'highlight', id: h.id });
+        return;
+      }
+      if (r.current.tapTimer) {
+        window.clearTimeout(r.current.tapTimer);
+        r.current.tapTimer = 0;
+        const z = enterZoom(point);
+        if (z) {
+          z.set(zoomAbout(z.state, 2.5, point), false);
+          z.settle();
+        }
+        return;
+      }
+      r.current.tapTimer = window.setTimeout(() => {
+        r.current.tapTimer = 0;
+        setChrome((c) => !c);
+        setPanel(null);
+      }, DOUBLE_TAP_MS);
+    },
+    [highlightAt, enterZoom],
+  );
+  const centerTapRef = useRef(centerTap);
+  centerTapRef.current = centerTap;
+
+  const createHighlight = async (style: HighlightStyle, color: HighlightColor): Promise<Highlight | null> => {
+    const range = r.current.selection;
+    if (!range) return null;
+    const selectors = buildSelectors(range, r.current.texts);
+    // Close the selection right away; saving happens in the background.
+    clearSelection();
+    if (!selectors) return null;
+    const { highlights: store } = await getServices();
+    const h = await store.add(bookId, { style, color, selectors });
+    const next = [...r.current.highlights, h].sort((a, b) => a.page - b.page || (a.selectors.pieces[0]?.start ?? 0) - (b.selectors.pieces[0]?.start ?? 0));
+    applyHighlights(next, pagesOf(h));
+    return h;
+  };
+
+  const updateHighlight = async (id: string, patch: Partial<Pick<Highlight, 'style' | 'color' | 'note'>>) => {
+    const { highlights: store } = await getServices();
+    await store.update(id, patch);
+    const old = r.current.highlights.find((h) => h.id === id);
+    if (!old) return;
+    const note = patch.note === undefined ? old.note : patch.note?.trim() ? patch.note : null;
+    const updated = { ...old, ...patch, note, updatedAt: Date.now() };
+    applyHighlights(
+      r.current.highlights.map((h) => (h.id === id ? updated : h)),
+      patch.style || patch.color ? pagesOf(old) : [],
+    );
+  };
+
+  const deleteHighlight = async (id: string) => {
+    const old = r.current.highlights.find((h) => h.id === id);
+    if (!old) return;
+    const { highlights: store } = await getServices();
+    await store.remove(id);
+    applyHighlights(
+      r.current.highlights.filter((h) => h.id !== id),
+      pagesOf(old),
+    );
+    setMenu(null);
+    r.current.engine?.setInteractive(true);
+  };
+
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(cleanText(text));
+      showToast('Copied');
+    } catch {
+      showToast('Copying is not allowed here');
+    }
+  };
+
+  const openNote = (h: Highlight) => {
+    setNote({ id: h.id, text: h.note ?? '' });
+    setMenu(null);
+    noteRef.current?.showModal();
+  };
 
   // ------------------------------------------------------------ open the book
   useEffect(() => {
@@ -164,7 +392,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     const cleanups: (() => void)[] = [];
     (async () => {
       try {
-        const { store } = await getServices();
+        const { store, highlights: hlStore, core } = await getServices();
         const b = await store.get(bookId);
         if (!b) throw new Error('This book is not in your library.');
         if (b.format !== 'pdf') throw new Error('Only PDF books can be opened in this version.');
@@ -179,18 +407,29 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         const wrap = wrapRef.current!;
         const first = doc.firstPageSize;
         const aspect = first.width / first.height;
-        const s = getSettingsSnapshot();
         const engine = new PageTurnEngine(host, {
-          mode: s.turnMode,
-          look: LOOKS[resolvedThemeNow()],
+          mode: getSettings().turnMode,
+          look: LOOKS[resolvedTheme()],
           pageAspect: aspect,
           layout: 'single',
         });
         const source = new PdfPageSource(doc);
+        source.setDecorator((i) => decorationsFor(r.current.highlights, i));
         const zoom = new ZoomLayer(wrap, async (page, devicePerCss, ox, oy, w, h, signal) => {
           const pt = await doc.pageSize(page);
           const scale = devicePerCss * (zoom.box.width / pt.width);
-          return doc.renderRegion(page, scale, ox, oy, w, h, signal);
+          const bitmap = await doc.renderRegion(page, scale, ox, oy, w, h, signal);
+          const decorations = decorationsFor(r.current.highlights, page);
+          if (!decorations.length) return bitmap;
+          // Paint the annotations onto the sharp region too.
+          const canvas = document.createElement('canvas');
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          paintDecorations(ctx, decorations, zoom.box.width * devicePerCss, zoom.box.height * devicePerCss, ox, oy);
+          return createImageBitmap(canvas);
         });
         Object.assign(r.current, { engine, doc, source, zoom, pageCount: doc.pageCount, start: pos?.page ?? 0 });
         window.__reader = {
@@ -198,6 +437,19 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           page: () => r.current.start,
           layout: () => r.current.layout,
           zoomed: () => !!r.current.zoom?.active,
+          locate: async (text) => {
+            for (const v of viewRects()) {
+              const t = await doc.pageText(v.page);
+              const i = t.text.indexOf(text);
+              if (i < 0) continue;
+              const rects = rangeRects(t, i, i + text.length);
+              const hostRects = toHost(v.page, rects);
+              const a = hostRects[0]!;
+              const z = hostRects.at(-1)!;
+              return { x0: a.x + 1, y0: a.y + a.h / 2, x1: z.x + z.w - 1, y1: z.y + z.h / 2 };
+            }
+            return null;
+          },
         };
 
         source.onReady = () => {
@@ -216,32 +468,17 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
             refresh();
             savePosition();
             setChrome(false);
+            setFlash(null);
           }),
           engine.on('cancelled', onSettled),
           engine.on('tap', (zone, point) => {
-            if (zone !== 'center') return;
-            // A second tap soon after the first is a double-tap: zoom in there.
-            if (r.current.tapTimer) {
-              window.clearTimeout(r.current.tapTimer);
-              r.current.tapTimer = 0;
-              const z = enterZoomRef.current(point);
-              if (z) {
-                z.set(zoomAbout(z.state, 2.5, point), false);
-                z.settle();
-              }
-              return;
-            }
-            r.current.tapTimer = window.setTimeout(() => {
-              r.current.tapTimer = 0;
-              setChrome((c) => !c);
-              setPanel(null);
-            }, DOUBLE_TAP_MS);
+            if (zone === 'center') centerTapRef.current(point);
           }),
         );
 
         const relayout = () => {
           const rect = host.getBoundingClientRect();
-          const pref = getSettingsSnapshot().layout;
+          const pref = getSettings().layout;
           const lay: ReaderLayout =
             pref === 'auto' ? autoLayout(rect.width, rect.height, aspect, doc.pageCount) : pref === 'spread' && doc.pageCount > 1 ? 'spread' : 'single';
           r.current.layout = lay;
@@ -251,6 +488,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           source.setTarget(L.page.width, Math.min(window.devicePixelRatio || 1, 2));
           r.current.start = viewStart(r.current.start, lay);
           if (r.current.zoom?.active) exitZoomRef.current();
+          clearSelectionRef.current();
           refresh();
         };
         relayoutRef.current = relayout;
@@ -261,12 +499,30 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         });
         ro.observe(host);
         cleanups.push(() => ro.disconnect());
+
+        // Highlights first, so the first pages are painted with them.
+        const list = await hlStore.list(bookId);
+        r.current.highlights = list;
+        setHighlights(list);
         relayout();
 
         setBook(b);
         await store.markOpened(bookId);
         void doc.outline().then((t) => !cancelled && setToc(t));
         void store.bookmarks(bookId).then((bm) => !cancelled && setBookmarks(bm));
+
+        // Check every highlight still points at its text (docs/adr/0013).
+        if (list.length) {
+          const result = await reanchor(list, doc.pageCount, (p) => doc.pageText(p), (q) => core.findQuotes(q));
+          if (!cancelled && result.changed.length) {
+            for (const h of result.changed) await hlStore.update(h.id, { selectors: h.selectors, orphaned: h.orphaned });
+            const byId = new Map(result.changed.map((h) => [h.id, h]));
+            applyHighlights(
+              r.current.highlights.map((h) => byId.get(h.id) ?? h),
+              result.changed.flatMap((h) => [...pagesOf(h), ...pagesOf(list.find((x) => x.id === h.id)!)]),
+            );
+          }
+        }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
       }
@@ -288,17 +544,39 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       r.current.source = null;
       r.current.doc = null;
       r.current.zoom = null;
+      r.current.texts.clear();
       delete window.__reader;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookId]);
 
   // Stable references to the latest callbacks for the long-lived handlers above.
-  const enterZoomRef = useRef(enterZoom);
-  enterZoomRef.current = enterZoom;
   const exitZoomRef = useRef(exitZoom);
   exitZoomRef.current = exitZoom;
+  const clearSelectionRef = useRef(clearSelection);
+  clearSelectionRef.current = clearSelection;
   const relayoutRef = useRef<() => void>(() => undefined);
+
+  // Load the text of the visible pages (for selection and highlights).
+  useEffect(() => {
+    const doc = r.current.doc;
+    if (!doc || !pageCount) return;
+    let alive = true;
+    const pages = viewPages(start, layout, pageCount).filter((p): p is number => p !== null);
+    for (const p of pages) {
+      if (r.current.texts.has(p)) continue;
+      void doc.pageText(p).then((t) => {
+        if (!alive) return;
+        r.current.texts.set(p, t);
+        // Keep only the texts of nearby pages.
+        for (const k of r.current.texts.keys()) if (Math.abs(k - p) > 6) r.current.texts.delete(k);
+        setTextsVersion((v) => v + 1);
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [start, layout, pageCount]);
 
   // Theme and turn style follow the settings live.
   useEffect(() => {
@@ -309,7 +587,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     relayoutRef.current();
   }, [settings.layout]);
 
-  // ------------------------------------------------------------ zoom gestures
+  // ------------------------------------------------------------ gestures: selection and zoom
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
@@ -318,6 +596,10 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     let last: { x: number; y: number } | null = null;
     let lastTap = 0;
     let moved = 0;
+    // Text selection in progress (mouse drag, or touch after a long press).
+    let sel: { pointerId: number; anchor: TextPos; word: TextRange | null; down: { x: number; y: number }; moved: boolean } | null = null;
+    let press: { pointerId: number; at: { x: number; y: number }; timer: number } | null = null;
+
     const local = (e: PointerEvent) => {
       const b = wrap.getBoundingClientRect();
       return { x: e.clientX - b.left, y: e.clientY - b.top };
@@ -326,30 +608,101 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       const [a, b] = [...pointers.values()];
       return { dist: Math.hypot(a!.x - b!.x, a!.y - b!.y), mid: { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 } };
     };
+    const setRange = (range: TextRange) => {
+      r.current.selection = range;
+      setSelection(range);
+    };
+    const cancelPress = () => {
+      if (press) window.clearTimeout(press.timer);
+      press = null;
+    };
+    /** Long press on touch: select the word under the finger. */
+    const startLongPress = (e: PointerEvent, at: { x: number; y: number }) => {
+      cancelPress();
+      const pointerId = e.pointerId;
+      press = {
+        pointerId,
+        at,
+        timer: window.setTimeout(() => {
+          press = null;
+          const caret = caretAt(at, false);
+          if (!caret) return;
+          const t = r.current.texts.get(caret.page)!;
+          const [s, e2] = wordAt(t.text, caret.offset);
+          r.current.engine?.setInteractive(false); // the finger now selects instead of turning
+          const word = { start: { page: caret.page, offset: s }, end: { page: caret.page, offset: e2 } };
+          sel = { pointerId, anchor: word.start, word, down: at, moved: true };
+          setRange(word);
+          setMenu(null);
+          navigator.vibrate?.(8);
+        }, LONG_PRESS_MS),
+      };
+    };
+
     const onDown = (e: PointerEvent) => {
       // Controls keep their own clicks; only the page area takes gestures.
-      if ((e.target as HTMLElement).closest('.chrome, .panel, dialog, button, a, input')) return;
-      pointers.set(e.pointerId, local(e));
+      if ((e.target as HTMLElement).closest('.chrome, .panel, dialog, button, a, input, textarea, .ann-menu, .sel-handle')) return;
+      const p = local(e);
       const zoom = r.current.zoom;
-      if (!zoom) return;
-      if (!zoom.active && pointers.size === 2) {
-        // Second finger down: this is a pinch, not a page turn.
-        const g = geometry();
-        if (!enterZoomRef.current(g.mid)) return;
+
+      // A selection or highlight menu is open: a tap elsewhere closes it.
+      if (r.current.selection || menuRef.current) {
+        e.stopPropagation();
+        clearSelectionRef.current();
+        return;
       }
-      if (!zoom.active) return;
-      wrap.setPointerCapture(e.pointerId);
-      moved = 0;
-      if (pointers.size >= 2) {
-        const g = geometry();
-        pinch = { ...g, z: zoom.state };
+
+      pointers.set(e.pointerId, p);
+      if (zoom && !zoom.active && pointers.size === 2) {
+        // Second finger down: this is a pinch, not a page turn or a selection.
+        cancelPress();
+        if (!enterZoomRef.current(geometry().mid)) return;
+      }
+      if (zoom?.active) {
+        wrap.setPointerCapture(e.pointerId);
+        moved = 0;
+        if (pointers.size >= 2) pinch = { ...geometry(), z: zoom.state };
+        else last = p;
+        return;
+      }
+
+      if (pointers.size !== 1) return;
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+        if (e.button !== 0) return;
+        // Dragging on text selects it; dragging from the margins turns the page.
+        const at = toPageRef.current(p);
+        const t = at && r.current.texts.get(at.page);
+        if (!at || !t || !isOnText(t, at.fx, at.fy)) return;
+        const caret = caretAt(p, true);
+        if (!caret) return;
+        e.stopPropagation(); // the page-turn engine never sees this press
+        e.preventDefault();
+        wrap.setPointerCapture(e.pointerId);
+        sel = { pointerId: e.pointerId, anchor: caret, word: null, down: p, moved: false };
       } else {
-        last = local(e);
+        startLongPress(e, p);
       }
     };
+
     const onMove = (e: PointerEvent) => {
-      if (!pointers.has(e.pointerId)) return;
       const p = local(e);
+      if (press && press.pointerId === e.pointerId && Math.hypot(p.x - press.at.x, p.y - press.at.y) > 5) cancelPress();
+      if (sel && sel.pointerId === e.pointerId) {
+        e.stopPropagation();
+        if (!sel.moved && Math.hypot(p.x - sel.down.x, p.y - sel.down.y) < 4) return;
+        sel.moved = true;
+        const caret = caretAt(p, true);
+        if (!caret) return;
+        if (sel.word) {
+          // Extending a long-pressed word keeps the whole word selected.
+          const w = sel.word;
+          setRange(caret.page < w.start.page || (caret.page === w.start.page && caret.offset < w.start.offset) ? { start: caret, end: w.end } : { start: w.start, end: caret });
+        } else {
+          setRange(ordered(sel.anchor, caret));
+        }
+        return;
+      }
+      if (!pointers.has(e.pointerId)) return;
       const prev = pointers.get(e.pointerId)!;
       pointers.set(e.pointerId, p);
       const zoom = r.current.zoom;
@@ -364,7 +717,25 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         last = p;
       }
     };
+
     const onUp = (e: PointerEvent) => {
+      if (press?.pointerId === e.pointerId) cancelPress();
+      if (sel && sel.pointerId === e.pointerId) {
+        e.stopPropagation();
+        const s = sel;
+        sel = null;
+        pointers.delete(e.pointerId);
+        const range = r.current.selection;
+        if (!s.moved || !range || isEmpty(range)) {
+          // A click on text without dragging is a tap.
+          clearSelectionRef.current();
+          if (e.type === 'pointerup') centerTapRef.current(local(e));
+          return;
+        }
+        r.current.engine?.setInteractive(false);
+        setMenu({ kind: 'selection' });
+        return;
+      }
       if (!pointers.delete(e.pointerId)) return;
       const zoom = r.current.zoom;
       if (!zoom?.active) return;
@@ -390,6 +761,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       if (zoom.state.scale < 1.05) exitZoomRef.current();
       else zoom.settle();
     };
+
     const onWheel = (e: WheelEvent) => {
       const zoom = r.current.zoom;
       if (!zoom) return;
@@ -414,26 +786,41 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     wrap.addEventListener('pointercancel', onUp, true);
     wrap.addEventListener('wheel', onWheel, { passive: false });
     return () => {
+      cancelPress();
       wrap.removeEventListener('pointerdown', onDown, true);
       wrap.removeEventListener('pointermove', onMove, true);
       wrap.removeEventListener('pointerup', onUp, true);
       wrap.removeEventListener('pointercancel', onUp, true);
       wrap.removeEventListener('wheel', onWheel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const enterZoomRef = useRef(enterZoom);
+  enterZoomRef.current = enterZoom;
+  const toPageRef = useRef(toPage);
+  toPageRef.current = toPage;
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
 
   // ------------------------------------------------------------ keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'f' || e.key === 'F') && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        setPanel('search');
+        setChrome(true);
+        return;
+      }
       if ((e.target as HTMLElement).closest('input, select, textarea, dialog')) return;
       const engine = r.current.engine;
       if (!engine) return;
       if (e.key === 'Escape') {
         if (r.current.zoom?.active) exitZoom();
+        else if (r.current.selection || menu) clearSelection();
         else setPanel(null);
         return;
       }
-      if (r.current.zoom?.active) return;
+      if (r.current.zoom?.active || r.current.selection) return;
       if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
         e.preventDefault();
         engine.turn('forward');
@@ -480,6 +867,82 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => updateSettings({ [k]: v } as Partial<Settings>);
 
+  // ------------------------------------------------------------ overlays
+  // Rectangles of the live selection and of a search result, in host coordinates.
+  const overlay = useMemo(() => {
+    void textsVersion;
+    const out: { sel: Box[]; flash: Box[] } = { sel: [], flash: [] };
+    if (selection) {
+      for (let p = selection.start.page; p <= selection.end.page; p++) {
+        const t = r.current.texts.get(p);
+        if (!t) continue;
+        const s = p === selection.start.page ? selection.start.offset : 0;
+        const e = p === selection.end.page ? selection.end.offset : t.text.length;
+        out.sel.push(...toHost(p, rangeRects(t, Math.min(s, e), Math.max(s, e))));
+      }
+    }
+    if (flash) {
+      const t = r.current.texts.get(flash.page);
+      if (t) out.flash = toHost(flash.page, rangeRects(t, flash.start, flash.end));
+    }
+    return out;
+  }, [selection, flash, textsVersion, start, layout, toHost]);
+
+  const menuHighlight = menu?.kind === 'highlight' ? highlights.find((h) => h.id === menu.id) ?? null : null;
+  const menuAt = useMemo(() => {
+    let rects: Box[] = overlay.sel;
+    if (menuHighlight) rects = menuHighlight.selectors.pieces.flatMap((p) => toHost(p.page, p.rects));
+    if (!rects.length || !menu) return null;
+    const wrapW = wrapRef.current?.clientWidth ?? 400;
+    const top = Math.min(...rects.map((b) => b.y));
+    const bottom = Math.max(...rects.map((b) => b.y + b.h));
+    const firstX = rects[0]!.x + rects[0]!.w / 2;
+    const y = top - 58 > 8 ? top - 58 : bottom + 12;
+    const x = Math.max(8, Math.min(wrapW - MENU_W - 8, firstX - MENU_W / 2));
+    return { x, y };
+  }, [overlay.sel, menu, menuHighlight, toHost]);
+
+  // Drag handles to adjust a selection.
+  const dragHandle = (which: 'start' | 'end') => (e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    setMenu(null);
+    const wrap = wrapRef.current!;
+    const move = (ev: PointerEvent) => {
+      const b = wrap.getBoundingClientRect();
+      const caret = caretAt({ x: ev.clientX - b.left, y: ev.clientY - b.top - (which === 'end' ? 10 : -10) }, true);
+      const cur = r.current.selection;
+      if (!caret || !cur) return;
+      const next = which === 'start' ? ordered(caret, cur.end) : ordered(cur.start, caret);
+      r.current.selection = next;
+      setSelection(next);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      if (r.current.selection) setMenu({ kind: 'selection' });
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+
+  const pickSearchHit = (hit: SearchHit) => {
+    goTo(hit.page);
+    setPanel(null);
+    setFlash({ page: hit.page, start: hit.start, end: hit.end });
+    window.setTimeout(() => setFlash((f) => (f && f.page === hit.page && f.start === hit.start ? null : f)), 4000);
+  };
+
+  const exportNotes = () => {
+    if (!book) return;
+    downloadText(`${slug(book.title)}-notes.md`, exportMarkdown(book, highlights, chapterOf));
+    showToast('Exported to Markdown');
+  };
+
   if (error) {
     return (
       <div className="reader-error" role="alert">
@@ -491,16 +954,73 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
   const label = pageCount ? viewLabel(scrub ?? start, layout, pageCount) : '';
   const chapter = pageCount ? chapterFor(toc, scrub ?? start) : null;
+  const selText = selection
+    ? (() => {
+        const s = buildSelectors(selection, r.current.texts);
+        return s?.quote ?? '';
+      })()
+    : '';
+  const firstSel = overlay.sel[0];
+  const lastSel = overlay.sel.at(-1);
 
   return (
     <div className={`reader ${chrome ? 'show-chrome' : ''}`} ref={wrapRef}>
       <div className="reader-host" ref={hostRef} data-testid="reader-host" aria-label={book ? `${book.title}, ${label}` : 'Loading'} role="img" />
+
+      <div className="sel-layer" aria-hidden="true">
+        {overlay.sel.map((b, i) => (
+          <div key={`s${i}`} className="sel-rect" style={{ left: b.x, top: b.y, width: b.w, height: b.h }} />
+        ))}
+        {overlay.flash.map((b, i) => (
+          <div key={`f${i}`} className="flash-rect" style={{ left: b.x - 2, top: b.y - 2, width: b.w + 4, height: b.h + 4 }} />
+        ))}
+        {selection && firstSel && lastSel && (
+          <>
+            <div className="sel-handle start" style={{ left: firstSel.x, top: firstSel.y + firstSel.h }} onPointerDown={dragHandle('start')} />
+            <div className="sel-handle end" style={{ left: lastSel.x + lastSel.w, top: lastSel.y + lastSel.h }} onPointerDown={dragHandle('end')} />
+          </>
+        )}
+      </div>
+
+      {menu && menuAt && (
+        <AnnotationMenu
+          at={menuAt}
+          existing={menuHighlight ? { style: menuHighlight.style, color: menuHighlight.color, hasNote: !!menuHighlight.note } : null}
+          onColor={(c) => {
+            if (menuHighlight) {
+              void updateHighlight(menuHighlight.id, { color: c });
+              clearSelection();
+            } else void createHighlight('highlight', c);
+          }}
+          onStyle={(s) => {
+            if (menuHighlight) {
+              void updateHighlight(menuHighlight.id, { style: s });
+              clearSelection();
+            } else void createHighlight(s, s === 'strike' ? 'pink' : 'blue');
+          }}
+          onNote={() => {
+            if (menuHighlight) openNote(menuHighlight);
+            else void createHighlight('highlight', 'yellow').then((h) => h && openNote(h));
+          }}
+          onCopy={() => {
+            void copyText(menuHighlight ? menuHighlight.selectors.quote : selText);
+            if (!menuHighlight) clearSelection();
+          }}
+          {...(menuHighlight ? { onDelete: () => void deleteHighlight(menuHighlight.id) } : {})}
+        />
+      )}
 
       <header className="chrome top">
         <a href="#/" className="icon-btn" aria-label="Back to the library">
           ‹
         </a>
         <span className="book-title">{book?.title ?? 'Opening…'}</span>
+        <button type="button" className="icon-btn" aria-label="Search in this book" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
+          ⌕
+        </button>
+        <button type="button" className="icon-btn" aria-label="Notes and highlights" aria-expanded={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
+          ✎
+        </button>
         <button type="button" className="icon-btn" aria-label="Contents and bookmarks" aria-expanded={panel === 'toc'} onClick={() => setPanel(panel === 'toc' ? null : 'toc')}>
           ☰
         </button>
@@ -544,89 +1064,50 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       )}
 
       {panel === 'toc' && (
-        <aside className="panel toc" aria-label="Contents and bookmarks">
-          <div className="seg tabs" role="tablist">
-            <button type="button" role="tab" aria-pressed={tocTab === 'contents'} aria-selected={tocTab === 'contents'} onClick={() => setTocTab('contents')}>
-              Contents
-            </button>
-            <button type="button" role="tab" aria-pressed={tocTab === 'bookmarks'} aria-selected={tocTab === 'bookmarks'} onClick={() => setTocTab('bookmarks')}>
-              Bookmarks ({bookmarks.length})
-            </button>
-          </div>
-          {tocTab === 'contents' ? (
-            toc.length ? (
-              <TocList
-                items={toc}
-                current={currentPages[0] ?? 0}
-                onPick={(p) => {
-                  goTo(p);
-                  setPanel(null);
-                }}
-              />
-            ) : (
-              <p className="muted">This PDF has no table of contents. Headings detected from the text arrive with the parser.</p>
-            )
-          ) : bookmarks.length ? (
-            <ul className="bm-list">
-              {bookmarks.map((bm) => (
-                <li key={bm.id}>
-                  <button
-                    type="button"
-                    className="bm-go"
-                    onClick={() => {
-                      goTo(bm.page);
-                      setPanel(null);
-                    }}
-                  >
-                    <span>{bm.label}</span>
-                    <span className="muted">p. {bm.page + 1}</span>
-                  </button>
-                  <button type="button" className="icon-btn" aria-label={`Remove bookmark ${bm.label}`} onClick={() => void removeBookmark(bm.id)}>
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No bookmarks yet. Tap ☆ at the top to bookmark the page you are on.</p>
-          )}
-        </aside>
+        <TocPanel
+          toc={toc}
+          bookmarks={bookmarks}
+          currentPage={currentPages[0] ?? 0}
+          onGo={(p) => {
+            goTo(p);
+            setPanel(null);
+          }}
+          onRemoveBookmark={(id) => void removeBookmark(id)}
+        />
+      )}
+      {panel === 'settings' && <SettingsPanel settings={settings} set={set} />}
+      {panel === 'notes' && (
+        <NotesPanel
+          highlights={highlights}
+          chapterOf={chapterOf}
+          onGo={(h) => {
+            const piece = h.selectors.pieces[0];
+            goTo(h.page);
+            setPanel(null);
+            if (piece && !h.orphaned) setFlash({ page: piece.page, start: piece.start, end: piece.end });
+          }}
+          onEditNote={openNote}
+          onDelete={(h) => void deleteHighlight(h.id)}
+          onExport={exportNotes}
+        />
+      )}
+      {panel === 'search' && r.current.doc && (
+        <SearchPanel
+          pageCount={pageCount}
+          getText={(p) => r.current.doc!.pageString(p)}
+          chapterOf={chapterOf}
+          onPick={pickSearchHit}
+          initialQuery={searchQuery}
+          onQueryChange={setSearchQuery}
+        />
       )}
 
-      {panel === 'settings' && (
-        <aside className="panel settings" aria-label="Reading settings">
-          <h2>Theme</h2>
-          <div className="seg" role="group" aria-label="Theme">
-            {(['auto', 'light', 'sepia', 'dark'] as const).map((t) => (
-              <button key={t} type="button" aria-pressed={settings.theme === t} onClick={() => set('theme', t)}>
-                {t[0]!.toUpperCase() + t.slice(1)}
-              </button>
-            ))}
-          </div>
-          <h2>Page turn</h2>
-          <div className="seg" role="group" aria-label="Page turn">
-            {(['curl', 'slide', 'none'] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={settings.turnMode === m} onClick={() => set('turnMode', m)}>
-                {m[0]!.toUpperCase() + m.slice(1)}
-              </button>
-            ))}
-          </div>
-          <h2>Pages</h2>
-          <div className="seg" role="group" aria-label="Pages on screen">
-            {(
-              [
-                ['auto', 'Auto'],
-                ['single', 'One'],
-                ['spread', 'Two'],
-              ] as const
-            ).map(([v, l]) => (
-              <button key={v} type="button" aria-pressed={settings.layout === v} onClick={() => set('layout', v)}>
-                {l}
-              </button>
-            ))}
-          </div>
-          <p className="muted small">Pinch or double-tap to zoom. Arrow keys, Page Up/Down and G (go to page) work on a keyboard.</p>
-        </aside>
+      {toast && (
+        <div className="toasts" aria-live="polite">
+          <p className="toast" data-testid="toast">
+            {toast}
+          </p>
+        </div>
       )}
 
       <dialog ref={gotoRef} className="goto" aria-label="Go to page">
@@ -659,30 +1140,46 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           </div>
         </form>
       </dialog>
+
+      <dialog
+        ref={noteRef}
+        className="note-dialog"
+        aria-label="Note"
+        onClose={() => {
+          setNote(null);
+          r.current.engine?.setInteractive(!r.current.zoom?.active);
+        }}
+      >
+        <form
+          method="dialog"
+          onSubmit={() => {
+            if (note) void updateHighlight(note.id, { note: note.text });
+          }}
+        >
+          <h2>Note</h2>
+          {note && (
+            <blockquote className="note-quote-preview">
+              {cleanText(highlights.find((h) => h.id === note.id)?.selectors.quote ?? '')}
+            </blockquote>
+          )}
+          <textarea
+            value={note?.text ?? ''}
+            onChange={(e) => setNote((n) => (n ? { ...n, text: e.target.value } : n))}
+            rows={5}
+            aria-label="Note text"
+            data-testid="note-input"
+            autoFocus
+          />
+          <div className="confirm-actions">
+            <button type="button" className="btn" onClick={() => noteRef.current?.close()}>
+              Cancel
+            </button>
+            <button type="submit" className="btn primary">
+              Save
+            </button>
+          </div>
+        </form>
+      </dialog>
     </div>
   );
-}
-
-function TocList({ items, current, onPick }: { items: TocItem[]; current: number; onPick: (page: number) => void }) {
-  return (
-    <ul className="toc-list">
-      {items.map((it, i) => (
-        <li key={`${it.title}-${i}`}>
-          <button type="button" disabled={it.page === null} aria-current={it.page === current ? 'page' : undefined} onClick={() => it.page !== null && onPick(it.page)}>
-            <span>{it.title}</span>
-            {it.page !== null && <span className="muted">{it.page + 1}</span>}
-          </button>
-          {it.children.length > 0 && <TocList items={it.children} current={current} onPick={onPick} />}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// Snapshots for code that runs outside React's render.
-function getSettingsSnapshot(): Settings {
-  return getSettings();
-}
-function resolvedThemeNow(): Theme {
-  return resolvedTheme();
 }

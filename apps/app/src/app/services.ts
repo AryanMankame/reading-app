@@ -2,6 +2,7 @@
 import { getCore } from '../core-bridge';
 import type { CoreApi } from '../core-bridge/CoreApi';
 import { BookStore } from '../library/BookStore';
+import { HighlightStore } from '../library/HighlightStore';
 import { openDb, type Db, type FileStore } from '../storage';
 import { loadSettings } from './settings';
 
@@ -10,6 +11,7 @@ export interface Services {
   files: FileStore;
   core: CoreApi;
   store: BookStore;
+  highlights: HighlightStore;
 }
 
 let services: Promise<Services> | undefined;
@@ -19,7 +21,8 @@ export function getServices(): Promise<Services> {
     const core = getCore();
     const { db, files } = await openDb();
     await loadSettings(db);
-    return { db, files, core, store: new BookStore(db, files, () => core.newId()) };
+    const newId = () => core.newId();
+    return { db, files, core, store: new BookStore(db, files, newId), highlights: new HighlightStore(db, newId) };
   })();
   return services;
 }
