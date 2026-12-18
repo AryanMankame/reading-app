@@ -14,7 +14,7 @@ function collectErrors(page: Page): string[] {
 test('reader-core runs as WASM and SQLite persists in OPFS', async ({ page }) => {
   const errors = collectErrors(page);
 
-  await page.goto('/');
+  await page.goto('/#/system');
   await expect(page.getByTestId('overall')).toHaveText('All checks passed', { timeout: 30_000 });
 
   // reader-core, called through the worker bridge
