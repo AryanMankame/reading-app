@@ -20,16 +20,17 @@ export function App() {
   }, []);
 
   return (
+    <div className="syscheck">
     <main className="page">
       <header>
-        <p className="eyebrow">Milestone 1 · page-turn engine</p>
+        <p className="eyebrow">System check</p>
         <h1>Reader</h1>
         <p className="lede">
           A local-first reader for technical books and papers. This screen checks that every layer
           of the foundation works in your browser.
         </p>
         <p className="lede">
-          <a href="#/pageturn">Open the page-turn demo →</a>
+          <a href="#/">← Library</a> · <a href="#/pageturn">Page-turn demo</a>
         </p>
       </header>
       {state.status === 'running' && (
@@ -44,6 +45,7 @@ export function App() {
       )}
       {state.status === 'done' && <Report check={state.check} />}
     </main>
+    </div>
   );
 }
 

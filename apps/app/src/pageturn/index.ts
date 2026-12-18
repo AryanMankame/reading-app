@@ -8,5 +8,6 @@ export {
   SEPIA_LOOK,
   type Direction,
   type EngineOptions,
+  type LookOptions,
   type TurnMode,
 } from './types';

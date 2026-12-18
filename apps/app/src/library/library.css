@@ -1,0 +1,193 @@
+.lib {
+  min-height: 100vh;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: max(20px, env(safe-area-inset-top)) 16px 32px;
+  position: relative;
+}
+.lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lib-head h1 {
+  margin: 0;
+  font: 600 clamp(1.6rem, 5vw, 2.2rem) / 1.1 'Iowan Old Style', Charter, Georgia, serif;
+}
+.lib-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  margin: 16px 0 20px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.lib-busy {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.lib-empty {
+  text-align: center;
+  padding: 64px 16px;
+  border: 2px dashed var(--rule);
+  border-radius: 16px;
+}
+.lib-empty h2 {
+  margin: 0 0 6px;
+}
+.lib-empty p {
+  color: var(--muted);
+  margin: 0 0 18px;
+}
+.lib-empty-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.lib-books {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lib-books.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 22px 18px;
+}
+.lib-books.list {
+  display: grid;
+  gap: 6px;
+}
+.book {
+  position: relative;
+}
+.book-link {
+  display: flex;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 12px;
+}
+.grid .book-link {
+  flex-direction: column;
+  gap: 8px;
+}
+.list .book-link {
+  gap: 14px;
+  align-items: center;
+  padding: 8px;
+  padding-right: 48px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+}
+.cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: 0 1px 2px var(--shadow), 0 10px 22px -14px var(--shadow);
+}
+.list .cover {
+  width: 48px;
+  flex: none;
+}
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+[data-theme='dark'] .cover img {
+  filter: brightness(0.88);
+}
+.cover-fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 10px;
+  text-align: center;
+  font: 600 13px/1.25 Georgia, serif;
+  color: var(--muted);
+}
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgb(0 0 0 / 0.15);
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.book-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.title {
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.authors,
+.meta {
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book .delete {
+  position: absolute;
+  color: var(--muted);
+}
+.grid .book .delete {
+  top: 4px;
+  right: 4px;
+  background: var(--overlay);
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 999px;
+  opacity: 0.9;
+}
+.list .book .delete {
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+}
+.lib-foot {
+  margin-top: 36px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.lib-drop {
+  position: fixed;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--accent);
+  border-radius: 20px;
+  background: var(--overlay);
+  font-size: 1.3rem;
+  font-weight: 600;
+  z-index: 40;
+  pointer-events: none;
+}
+.confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}

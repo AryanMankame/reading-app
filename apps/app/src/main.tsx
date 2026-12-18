@@ -1,27 +1,35 @@
-import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import { App as SystemCheck } from './App';
+import { useRoute } from './app/router';
+import { LibraryScreen } from './library/LibraryScreen';
+import './app/app.css';
 import './styles.css';
 
-// The page-turn demo is loaded only when visited.
+// Screens that pull in PDF.js or the demo are loaded when first visited.
+const ReaderScreen = lazy(() => import('./reader/ReaderScreen').then((m) => ({ default: m.ReaderScreen })));
 const PageTurnDemo = lazy(() => import('./demo/PageTurnDemo').then((m) => ({ default: m.PageTurnDemo })));
 
-/** Minimal hash routing: #/ = system check, #/pageturn = page-turn demo. */
 function Root() {
-  const [hash, setHash] = useState(location.hash);
-  useEffect(() => {
-    const onHash = () => setHash(location.hash);
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
-  if (hash.startsWith('#/pageturn')) {
-    return (
-      <Suspense fallback={null}>
-        <PageTurnDemo />
-      </Suspense>
-    );
+  const route = useRoute();
+  switch (route.name) {
+    case 'reader':
+      return (
+        <Suspense fallback={null}>
+          <ReaderScreen key={route.bookId} bookId={route.bookId} />
+        </Suspense>
+      );
+    case 'pageturn':
+      return (
+        <Suspense fallback={null}>
+          <PageTurnDemo />
+        </Suspense>
+      );
+    case 'system':
+      return <SystemCheck />;
+    default:
+      return <LibraryScreen />;
   }
-  return <App />;
 }
 
 createRoot(document.getElementById('root')!).render(

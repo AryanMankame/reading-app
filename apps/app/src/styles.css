@@ -1,4 +1,4 @@
-:root {
+.syscheck {
   --paper: #f6f0e4;
   --paper-edge: #ebe2d0;
   --ink: #2b2620;
@@ -16,8 +16,7 @@
   background: var(--paper-edge);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+[data-theme='dark'] .syscheck {
     --paper: #24211d;
     --paper-edge: #1a1815;
     --ink: #ebe4d6;
@@ -27,14 +26,14 @@
     --warn: #e0a548;
     --bad: #ef7f71;
   }
-}
+
 
 * {
   box-sizing: border-box;
 }
 
-body {
-  margin: 0;
+
+.syscheck {
   min-height: 100vh;
   padding: max(24px, env(safe-area-inset-top)) 16px 48px;
 }
