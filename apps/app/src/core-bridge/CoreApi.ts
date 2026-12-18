@@ -10,7 +10,7 @@ export interface QuoteQuery {
   prefix: string;
   suffix: string;
   /** Old start offset, used to break ties. */
-  hint?: number;
+  hint?: number | undefined;
 }
 
 /** Which implementation is serving the core. */
