@@ -1,0 +1,8 @@
+target/
+node_modules/
+dist/
+apps/app/src/core-bridge/wasm-pkg/
+apps/app/test-results/
+apps/app/playwright-report/
+.DS_Store
+*.log
