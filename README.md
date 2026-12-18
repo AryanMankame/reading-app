@@ -5,10 +5,12 @@ technical books). It understands document structure, keeps highlights
 anchored even when a book is re-parsed, and searches the whole library
 offline. One codebase targets the web, Android and iOS.
 
-> **Status: M2, PDF reader.** Import PDFs into a local library and read
-> them with the page curl, a two-page spread on wide screens, zoom, contents,
-> bookmarks, go to page, light/sepia/dark themes and a remembered position.
-> Everything stays on the device. Live at
+> **Status: M3, annotations.** A local PDF library and reader with the page
+> curl, two-page spread, zoom, contents, bookmarks and themes, plus text
+> selection, highlights in 5 colours, underline, strike-through, notes, a
+> notes panel with Markdown export, and search inside a book. Highlights are
+> anchored by quote and context so they survive text changes. Everything
+> stays on the device. Live at
 > [aryanmankame.github.io/reading-app](https://aryanmankame.github.io/reading-app/).
 
 **Live web build:** https://aryanmankame.github.io/reading-app/ (deployed from `main` by CI).
@@ -17,7 +19,8 @@ offline. One codebase targets the web, Android and iOS.
 
 ```
 crates/
-  reader-core/     Rust: document model, parsing, anchoring, search ranking.
+  reader-core/     Rust: document model, parsing, highlight anchoring (anchor.rs),
+                   search ranking.
                    No UI, no platform code.
   reader-wasm/     wasm-bindgen wrapper around reader-core for the web.
 apps/
@@ -27,11 +30,12 @@ apps/
     src/storage/       Db interface, sqlite-wasm driver, migrations
     src/pageturn/      WebGL2 page-curl engine (no React, no PDF/EPUB inside)
     src/library/       library screen, import, BookStore (books, positions, bookmarks)
-    src/reader/        reader screen, PDF.js wrapper, page source, zoom
+    src/reader/        reader screen, PDF.js wrapper, page source, zoom,
+                       page text, selection, annotations, notes, search
     src/demo/          page-turn demo with generated test pages
     src/lib/rpc.ts     typed postMessage RPC used by both workers
 docs/adr/          Architecture Decision Records
-bench/             parser benchmarks (from M3)
+bench/             parser benchmarks (from M4)
 ```
 
 The UI talks to the core only through `CoreApi`, and to storage only through
@@ -76,8 +80,8 @@ apps (Tauri 2) come after M7.
 | M0 | Skeleton: monorepo, core callable from the UI, SQLite, CI | done |
 | M1 | WebGL page-curl engine, standalone demo | done ([device checklist](docs/m1-device-checklist.md)) |
 | M2 | PDF reader: library, import, curl on real pages, spread, zoom, themes, contents, bookmarks, position | done ([checklist](docs/m2-checklist.md)) |
-| M3 | Annotations: highlight (5 colours), underline, strike-through, notes, notes panel, Markdown export, in-book search | next |
-| M4 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench | |
+| M3 | Annotations: highlight (5 colours), underline, strike-through, notes, notes panel, Markdown export, in-book search | done ([checklist](docs/m3-checklist.md)) |
+| M4 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench, re-anchoring test | next |
 | M5 | EPUB | |
 | M6 | Library-wide search with BM25 ranking | |
 | M7 | Polish, performance pass, accessibility | |
