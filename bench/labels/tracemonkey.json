@@ -1,0 +1,46 @@
+{
+  "labelledBy": "hand, from the rendered page images (M4)",
+  "pages": {
+    "1": [
+      "Trace-based Just-in-Time Type Specialization for Dynamic Languages",
+      "Andreas Gal",
+      "Mozilla Corporation",
+      "Adobe Corporation",
+      "Intel Corporation",
+      "University of California, Irvine",
+      "Abstract",
+      "Dynamic languages such as JavaScript are more difficult to com",
+      "Categories and Subject Descriptors",
+      "General Terms Design, Experimentation",
+      "Keywords JavaScript, just-in-time compilation",
+      "1. Introduction",
+      "Dynamic languages such as JavaScript, Python, and Ruby",
+      "Permission to make digital or hard copies",
+      "and is used for the application logic of browser-based",
+      "Compilers for statically typed languages rely on type",
+      "We present a trace-based compilation technique",
+      "Unlike method-based dynamic compilers",
+      "Each compiled trace covers one path"
+    ],
+    "5": [
+      "resentations are assigned an integer key",
+      "Representation specialization: numbers",
+      "In TraceMonkey, we support two representations",
+      "Function inlining. LIR traces can cross",
+      "Guards and side exits",
+      "Aborts. Some constructs are difficult",
+      "3.2 Trace Trees",
+      "Especially simple loops",
+      "This section explains how trace trees are formed",
+      "Arrays are actually worse than this",
+      "Starting a tree",
+      "Closing the loop",
+      "Ideally, the trace reaches the loop header",
+      "In certain cases the trace might reach",
+      "Finally, the trace might exit the loop",
+      "As mentioned previously, we may speculatively",
+      "When compiling loops, we consult the oracle",
+      "Extending a tree"
+    ]
+  }
+}
