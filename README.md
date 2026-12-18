@@ -1,0 +1,73 @@
+# Reader
+
+A local-first reader for technical PDFs and EPUBs (research papers, textbooks,
+technical books). It understands document structure, keeps highlights
+anchored even when a book is re-parsed, and searches the whole library
+offline. One codebase targets the web, Android and iOS.
+
+> **Status: M0, web skeleton.** The foundation is in place and tested in the
+> browser: reader-core (Rust) runs as WASM in a worker, SQLite persists in
+> OPFS with versioned migrations, and FTS5 is available. Android and iOS
+> (Tauri 2) come next. See [the roadmap](#roadmap).
+
+## Architecture
+
+```
+crates/
+  reader-core/     Rust: document model, parsing, anchoring, search ranking.
+                   No UI, no platform code.
+  reader-wasm/     wasm-bindgen wrapper around reader-core for the web.
+apps/
+  app/             React + Vite UI shared by every platform
+    src/core-bridge/   CoreApi interface, WasmCore (+ TauriCore later),
+                       generated/ = TS types generated from Rust (ts-rs)
+    src/storage/       Db interface, sqlite-wasm driver, migrations
+    src/lib/rpc.ts     typed postMessage RPC used by both workers
+docs/adr/          Architecture Decision Records
+bench/             parser benchmarks (from M3)
+```
+
+The UI talks to the core only through `CoreApi`, and to storage only through
+`Db`. On the web both run in their own Web Workers, so the main thread stays
+free for rendering. See [docs/adr](docs/adr/README.md) for the reasons behind
+each choice.
+
+## Getting started
+
+Requirements: Rust (stable, installed via `rustup`), Node 22+, pnpm 10.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+pnpm install
+pnpm build:wasm        # compile reader-core to WASM (re-run after Rust changes)
+pnpm dev               # http://localhost:5173
+```
+
+The M0 screen runs a system check: it calls reader-core, makes a UUID v7,
+opens the database, applies migrations, counts visits (reload to see the
+count persist) and probes FTS5.
+
+## Tests
+
+```sh
+cargo test --workspace         # Rust unit tests; also regenerates TS types
+pnpm --filter app test         # storage unit tests (sqlite-wasm in Node)
+pnpm --filter app e2e          # Playwright against the production build
+```
+
+CI (`.github/workflows/ci.yml`) runs all of these, checks formatting and
+clippy, and fails if the generated TS types are out of date.
+
+## Roadmap
+
+| Milestone | Scope | Status |
+|---|---|---|
+| M0 | Skeleton: monorepo, core callable from the UI, SQLite, CI | web done; Tauri shell pending |
+| M1 | WebGL page-curl engine, standalone demo | |
+| M2 | PDF reading: library, PDF.js, curl on real pages, zoom, themes | |
+| M3 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench | |
+| M4 | EPUB | |
+| M5 | Highlights and notes with multi-selector anchors | |
+| M6 | Search: FTS5 + BM25 in reader-core | |
+| M7 | Polish, performance pass, accessibility | |

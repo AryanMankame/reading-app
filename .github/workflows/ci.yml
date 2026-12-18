@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'm*-**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  WASM_BINDGEN_VERSION: 0.2.130
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, tests, generated types)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show # installs the toolchain from rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: Generated TS types are up to date
+        run: git diff --exit-code -- apps/app/src/core-bridge/generated
+
+  web:
+    name: Web (WASM, typecheck, unit tests, build, Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ env.WASM_BINDGEN_VERSION }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:wasm
+      - run: pnpm --filter app typecheck
+      - run: pnpm --filter app test
+      - run: pnpm --filter app exec playwright install --with-deps chromium
+      - run: pnpm --filter app e2e # builds the app and tests the production bundle
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: apps/app/dist
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/app/test-results
+          retention-days: 7
