@@ -11,6 +11,8 @@ offline. One codebase targets the web, Android and iOS.
 > built and validated on the web first; Android and iOS (Tauri 2) follow once
 > all of them are done. See [the roadmap](#roadmap).
 
+**Live web build:** https://aryanmankame.github.io/reading-app/ (deployed from `main` by CI).
+
 ## Architecture
 
 ```
