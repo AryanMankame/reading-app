@@ -23,6 +23,19 @@ type RpcResponse =
   | { id: number; ok: true; value: unknown }
   | { id: number; ok: false; error: string };
 
+/** Wrap a handler's result to move (not copy) buffers back to the caller. */
+export class Transfer<T> {
+  constructor(
+    readonly value: T,
+    readonly transfer: Transferable[],
+  ) {}
+}
+
+/** Return `value`, moving `transfer` instead of copying it. */
+export function withTransfer<T>(value: T, transfer: Transferable[]): T {
+  return new Transfer(value, transfer) as unknown as T;
+}
+
 interface Pending {
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
@@ -51,11 +64,20 @@ export class RpcClient<H extends Handlers> {
     method: K,
     ...args: Parameters<H[K]>
   ): Promise<Awaited<ReturnType<H[K]>>> {
+    return this.callTransfer(method, [], ...args);
+  }
+
+  /** Like `call`, but moves `transfer` (e.g. a large ArrayBuffer) to the worker instead of copying it. */
+  callTransfer<K extends keyof H & string>(
+    method: K,
+    transfer: Transferable[],
+    ...args: Parameters<H[K]>
+  ): Promise<Awaited<ReturnType<H[K]>>> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
       const request: RpcRequest = { id, method, args };
-      this.worker.postMessage(request);
+      this.worker.postMessage(request, transfer);
     });
   }
 
@@ -72,7 +94,7 @@ export class RpcClient<H extends Handlers> {
 
 /** The bits of the worker global scope we use (avoids mixing DOM and WebWorker libs). */
 interface WorkerScope {
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: Transferable[]): void;
   addEventListener(type: 'message', listener: (event: MessageEvent<RpcRequest>) => void): void;
 }
 
@@ -87,14 +109,20 @@ export function serveRpc<H extends Handlers>(ready: H | Promise<H>): void {
   scope.addEventListener('message', async (event) => {
     const { id, method, args } = event.data;
     let response: RpcResponse;
+    let transfer: Transferable[] = [];
     try {
       const handlers = await handlersPromise;
       const fn = handlers[method];
       if (typeof fn !== 'function') throw new Error(`unknown method "${method}"`);
-      response = { id, ok: true, value: await fn(...args) };
+      let value = await fn(...args);
+      if (value instanceof Transfer) {
+        transfer = value.transfer;
+        value = value.value;
+      }
+      response = { id, ok: true, value };
     } catch (err) {
       response = { id, ok: false, error: err instanceof Error ? err.message : String(err) };
     }
-    scope.postMessage(response);
+    scope.postMessage(response, transfer);
   });
 }

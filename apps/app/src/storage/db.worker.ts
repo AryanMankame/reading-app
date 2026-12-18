@@ -13,6 +13,7 @@
 import sqlite3InitModule, { type Database } from '@sqlite.org/sqlite-wasm';
 import { serveRpc } from '../lib/rpc';
 import type { DbInfo } from './Db';
+import { makeFileHandlers } from './opfsFiles';
 import { CONNECTION_PRAGMAS, makeSqliteHandlers } from './sqliteHandlers';
 
 const DB_FILE = '/reader.sqlite3';
@@ -38,7 +39,7 @@ async function open() {
     };
   }
   db.exec(CONNECTION_PRAGMAS);
-  return makeSqliteHandlers(db, info);
+  return { ...makeSqliteHandlers(db, info), ...makeFileHandlers() };
 }
 
 export type DbWorkerHandlers = Awaited<ReturnType<typeof open>>;

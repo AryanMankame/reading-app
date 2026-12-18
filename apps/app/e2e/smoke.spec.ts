@@ -25,7 +25,7 @@ test('reader-core runs as WASM and SQLite persists in OPFS', async ({ page }) =>
 
   // SQLite: persistent storage, migrated schema, FTS5 available
   await expect(page.getByTestId('db-storage')).toHaveText('opfs-sahpool');
-  await expect(page.getByTestId('schema-version')).toHaveText('1');
+  await expect(page.getByTestId('schema-version')).toHaveText('2');
   await expect(page.getByTestId('fts5')).toHaveText('ok');
   await expect(page.getByTestId('visit-count')).toHaveText('1');
 

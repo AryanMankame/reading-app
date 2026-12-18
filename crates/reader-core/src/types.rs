@@ -25,3 +25,100 @@ pub struct Greeting {
     pub message: String,
     pub core_version: String,
 }
+
+/// File format of a book.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename_all = "lowercase")]
+pub enum BookFormat {
+    Pdf,
+    Epub,
+}
+
+/// A book in the library. Times are Unix milliseconds.
+///
+/// Every row carries a UUID v7 `id` and `updated_at` so sync can be added
+/// later without changing the schema (docs/adr/0006).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct Book {
+    pub id: String,
+    /// SHA-256 of the file, lowercase hex. Re-importing the same file finds this book.
+    pub content_hash: String,
+    pub format: BookFormat,
+    pub title: String,
+    pub authors: Vec<String>,
+    pub page_count: u32,
+    pub file_name: String,
+    #[ts(type = "number")]
+    pub file_size: u64,
+    pub parser_version: u32,
+    #[ts(type = "number")]
+    pub added_at: i64,
+    #[ts(type = "number | null")]
+    pub last_opened_at: Option<i64>,
+    /// 0..1, how far through the book the reader is.
+    pub progress: f64,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+}
+
+/// A bookmark on a page (and, once the parser exists, a block).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct Bookmark {
+    pub id: String,
+    pub book_id: String,
+    pub block_id: Option<String>,
+    /// Zero-based page index.
+    pub page: u32,
+    pub label: String,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+}
+
+/// Where the reader is in a book. `block_id` is filled in once the parser
+/// (M4) gives every block a stable id; until then the page is the position.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct ReadingPos {
+    pub book_id: String,
+    pub block_id: Option<String>,
+    /// Zero-based page index.
+    pub page: u32,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn book_serialises_in_camel_case_with_lowercase_format() {
+        let book = Book {
+            id: "01".into(),
+            content_hash: "ab".into(),
+            format: BookFormat::Pdf,
+            title: "T".into(),
+            authors: vec!["A".into()],
+            page_count: 3,
+            file_name: "t.pdf".into(),
+            file_size: 10,
+            parser_version: 0,
+            added_at: 1,
+            last_opened_at: None,
+            progress: 0.5,
+            updated_at: 1,
+        };
+        let json = serde_json::to_value(&book).unwrap();
+        assert_eq!(json["format"], "pdf");
+        assert_eq!(json["contentHash"], "ab");
+        assert!(json["lastOpenedAt"].is_null());
+    }
+}

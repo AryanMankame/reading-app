@@ -13,7 +13,7 @@ pub mod id;
 pub mod types;
 
 pub use id::{IdError, uuid_v7};
-pub use types::{CoreInfo, Greeting};
+pub use types::{Book, BookFormat, Bookmark, CoreInfo, Greeting, ReadingPos};
 
 /// Version of this crate, baked in at compile time.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
