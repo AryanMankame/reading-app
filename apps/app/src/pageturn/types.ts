@@ -54,8 +54,8 @@ export interface EngineOptions {
   mode: TurnMode;
   /** Device-pixel-ratio cap for the canvas; the main lever for GPU fill rate. */
   maxPixelRatio: number;
-  meshColumns: number;
-  meshRows: number;
+  /** Mesh columns around the cylinder (the flat parts need none). */
+  curlSegments: number;
   /** Predict the finger this many ms ahead (0 disables prediction). */
   predictionMs: number;
   /** Use MSAA for smooth page edges. */
@@ -88,8 +88,7 @@ export const DARK_LOOK: LookOptions = {
 export const DEFAULT_OPTIONS: EngineOptions = {
   mode: 'curl',
   maxPixelRatio: 2,
-  meshColumns: 40,
-  meshRows: 60,
+  curlSegments: 48,
   predictionMs: 16,
   antialias: true,
   physics: {
