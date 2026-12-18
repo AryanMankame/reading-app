@@ -7,8 +7,9 @@ offline. One codebase targets the web, Android and iOS.
 
 > **Status: M0, web skeleton.** The foundation is in place and tested in the
 > browser: reader-core (Rust) runs as WASM in a worker, SQLite persists in
-> OPFS with versioned migrations, and FTS5 is available. Android and iOS
-> (Tauri 2) come next. See [the roadmap](#roadmap).
+> OPFS with versioned migrations, and FTS5 is available. Every milestone is
+> built and validated on the web first; Android and iOS (Tauri 2) follow once
+> all of them are done. See [the roadmap](#roadmap).
 
 ## Architecture
 
@@ -63,7 +64,7 @@ clippy, and fails if the generated TS types are out of date.
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M0 | Skeleton: monorepo, core callable from the UI, SQLite, CI | web done; Tauri shell pending |
+| M0 | Skeleton: monorepo, core callable from the UI, SQLite, CI | done (web) |
 | M1 | WebGL page-curl engine, standalone demo | |
 | M2 | PDF reading: library, PDF.js, curl on real pages, zoom, themes | |
 | M3 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench | |
@@ -71,3 +72,4 @@ clippy, and fails if the generated TS types are out of date.
 | M5 | Highlights and notes with multi-selector anchors | |
 | M6 | Search: FTS5 + BM25 in reader-core | |
 | M7 | Polish, performance pass, accessibility | |
+| Mobile | Tauri 2 shell for Android and iOS, `TauriCore`, Tauri SQL driver | after M7 |
