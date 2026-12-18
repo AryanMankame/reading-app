@@ -47,3 +47,42 @@ pub fn find_quote(
 ) -> Result<String, JsError> {
     to_json(&reader_core::find_quote(text, quote, prefix, suffix, hint))
 }
+
+/// Lay out one page (JSON `PageInput` in, JSON `PageLayout` out): lines,
+/// reading order (XY-cut), blocks and the page text with character boxes.
+#[wasm_bindgen(js_name = layoutPage)]
+pub fn layout_page(input: &str) -> Result<String, JsError> {
+    let page: reader_core::layout::PageInput =
+        serde_json::from_str(input).map_err(|e| JsError::new(&e.to_string()))?;
+    to_json(&reader_core::layout::layout_page(&page))
+}
+
+/// Parses a whole book page by page, then builds the document model.
+#[wasm_bindgen]
+pub struct Analyzer {
+    inner: reader_core::layout::Analyzer,
+}
+
+#[wasm_bindgen]
+impl Analyzer {
+    #[wasm_bindgen(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Analyzer {
+        Analyzer {
+            inner: reader_core::layout::Analyzer::new(),
+        }
+    }
+
+    /// Add a page (JSON `PageInput`); returns its JSON `PageLayout`.
+    #[wasm_bindgen(js_name = addPage)]
+    pub fn add_page(&mut self, input: &str) -> Result<String, JsError> {
+        let page: reader_core::layout::PageInput =
+            serde_json::from_str(input).map_err(|e| JsError::new(&e.to_string()))?;
+        to_json(self.inner.add_page(&page))
+    }
+
+    /// JSON `DocumentModel` of all pages added so far.
+    pub fn finish(&mut self) -> Result<String, JsError> {
+        to_json(&self.inner.finish())
+    }
+}
