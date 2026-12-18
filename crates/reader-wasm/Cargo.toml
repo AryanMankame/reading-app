@@ -1,0 +1,17 @@
+[package]
+name = "reader-wasm"
+description = "wasm-bindgen wrapper that exposes reader-core to the web build."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+reader-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
