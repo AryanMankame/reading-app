@@ -14,3 +14,6 @@ decision, consequences. Superseded records stay, marked as such.
 | [0007](0007-page-curl-math.md) | Page-curl geometry: paper wrapped around a cylinder | Accepted |
 | [0008](0008-render-loop-and-input-latency.md) | Frame loop, input handling and latency | Accepted |
 | [0009](0009-turn-modes-and-fallbacks.md) | Turn modes and fallbacks | Accepted |
+| [0010](0010-pdf-rendering-pipeline.md) | PDF rendering pipeline | Accepted |
+| [0011](0011-library-storage.md) | Library storage: content hash, OPFS files, soft delete | Accepted |
+| [0012](0012-spread-layout-and-page-themes.md) | Two-page spread and page themes | Accepted |

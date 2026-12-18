@@ -5,12 +5,11 @@ technical books). It understands document structure, keeps highlights
 anchored even when a book is re-parsed, and searches the whole library
 offline. One codebase targets the web, Android and iOS.
 
-> **Status: M1, page-turn engine (awaiting device validation).** M0's
-> foundation (reader-core as WASM in a worker, SQLite in OPFS with
-> migrations, FTS5) plus a standalone WebGL2 page-curl engine with a demo at
-> [`#/pageturn`](https://aryanmankame.github.io/reading-app/#/pageturn). Every milestone is
-> built and validated on the web first; Android and iOS (Tauri 2) follow once
-> all of them are done. See [the roadmap](#roadmap).
+> **Status: M2, PDF reader.** Import PDFs into a local library and read
+> them with the page curl, a two-page spread on wide screens, zoom, contents,
+> bookmarks, go to page, light/sepia/dark themes and a remembered position.
+> Everything stays on the device. Live at
+> [aryanmankame.github.io/reading-app](https://aryanmankame.github.io/reading-app/).
 
 **Live web build:** https://aryanmankame.github.io/reading-app/ (deployed from `main` by CI).
 
@@ -27,6 +26,8 @@ apps/
                        generated/ = TS types generated from Rust (ts-rs)
     src/storage/       Db interface, sqlite-wasm driver, migrations
     src/pageturn/      WebGL2 page-curl engine (no React, no PDF/EPUB inside)
+    src/library/       library screen, import, BookStore (books, positions, bookmarks)
+    src/reader/        reader screen, PDF.js wrapper, page source, zoom
     src/demo/          page-turn demo with generated test pages
     src/lib/rpc.ts     typed postMessage RPC used by both workers
 docs/adr/          Architecture Decision Records
@@ -67,14 +68,17 @@ clippy, and fails if the generated TS types are out of date.
 
 ## Roadmap
 
+Every milestone is built and validated on the web first; the Android and iOS
+apps (Tauri 2) come after M7.
+
 | Milestone | Scope | Status |
 |---|---|---|
-| M0 | Skeleton: monorepo, core callable from the UI, SQLite, CI | done (web) |
-| M1 | WebGL page-curl engine, standalone demo | built; device check in [docs/m1-device-checklist.md](docs/m1-device-checklist.md) |
-| M2 | PDF reading: library, PDF.js, curl on real pages, zoom, themes | |
-| M3 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench | |
-| M4 | EPUB | |
-| M5 | Highlights and notes with multi-selector anchors | |
-| M6 | Search: FTS5 + BM25 in reader-core | |
+| M0 | Skeleton: monorepo, core callable from the UI, SQLite, CI | done |
+| M1 | WebGL page-curl engine, standalone demo | done ([device checklist](docs/m1-device-checklist.md)) |
+| M2 | PDF reader: library, import, curl on real pages, spread, zoom, themes, contents, bookmarks, position | done ([checklist](docs/m2-checklist.md)) |
+| M3 | Annotations: highlight (5 colours), underline, strike-through, notes, notes panel, Markdown export, in-book search | next |
+| M4 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench | |
+| M5 | EPUB | |
+| M6 | Library-wide search with BM25 ranking | |
 | M7 | Polish, performance pass, accessibility | |
-| Mobile | Tauri 2 shell for Android and iOS, `TauriCore`, Tauri SQL driver | after M7 |
+| Mobile | Tauri 2 shell for Android and iOS | after M7 |
