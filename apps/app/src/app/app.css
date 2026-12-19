@@ -1,60 +1,71 @@
-/* App-wide theme. The resolved theme is set on <html data-theme="..."> by settings.ts. */
+/* App-wide theme ("Gallery", design/style-lock.md). The resolved theme is
+   set on <html data-theme="..."> by settings.ts. */
 :root,
 [data-theme='light'] {
-  --bg: #eee8dc;
-  --surface: #fbf8f2;
-  --surface-2: #f3ede2;
-  --ink: #29241e;
-  --muted: #6c6255;
-  --rule: #dcd2c1;
-  --rule-strong: #968770;
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #efefec;
   --raised: #ffffff;
-  --accent: #8f3a2c;
-  --accent-ink: #fff;
-  --danger: #b23b2e;
+  --ink: #0f0f10;
+  --muted: #6b6b70;
+  --rule: #e6e6e2;
+  --rule-strong: #8e8e93;
+  --accent: #3346ff;
+  --accent-ink: #ffffff;
+  --primary: #0f0f10;
+  --primary-ink: #ffffff;
+  --danger: #d12f2f;
   --danger-ink: #fff;
-  --shadow: rgb(60 40 20 / 0.18);
-  --overlay: rgb(251 248 242 / 0.94);
+  --paper: #ffffff;
+  --shadow: rgb(15 15 20 / 0.16);
+  --overlay: rgb(255 255 255 / 0.86);
   color-scheme: light;
 }
 [data-theme='sepia'] {
-  --bg: #e4d9c0;
-  --surface: #f4ecd8;
-  --surface-2: #ebe0c7;
-  --ink: #3a2d1e;
-  --muted: #6a5a43;
-  --rule: #d3c4a3;
-  --rule-strong: #8e7d5f;
-  --raised: #fbf7ee;
-  --accent: #8a4b25;
-  --accent-ink: #fff;
-  --danger: #a5402a;
+  --bg: #f3ede1;
+  --surface: #faf6ee;
+  --surface-2: #ebe4d6;
+  --raised: #fffdf8;
+  --ink: #2b261f;
+  --muted: #6e6558;
+  --rule: #e2d9c8;
+  --rule-strong: #968b78;
+  --accent: #3346ff;
+  --accent-ink: #ffffff;
+  --primary: #2b261f;
+  --primary-ink: #faf6ee;
+  --danger: #b8322a;
   --danger-ink: #fff;
-  --shadow: rgb(70 45 15 / 0.2);
-  --overlay: rgb(244 236 216 / 0.95);
+  --paper: #f4ecd8;
+  --shadow: rgb(60 45 20 / 0.16);
+  --overlay: rgb(250 246 238 / 0.88);
   color-scheme: light;
 }
 [data-theme='dark'] {
-  --bg: #121110;
-  --surface: #1d1b18;
-  --surface-2: #27241f;
-  --ink: #e8e0d2;
-  --muted: #a3998a;
-  --rule: #36322b;
-  --rule-strong: #726a5c;
-  --raised: #3b362e;
-  --accent: #e3907a;
-  --accent-ink: #1b1a18;
-  --danger: #ef7f71;
-  --danger-ink: #1b1a18;
-  --shadow: rgb(0 0 0 / 0.55);
-  --overlay: rgb(29 27 24 / 0.95);
+  --bg: #0f0f10;
+  --surface: #18181a;
+  --surface-2: #232326;
+  --raised: #2c2c30;
+  --ink: #ededef;
+  --muted: #9c9ca3;
+  --rule: #2a2a2e;
+  --rule-strong: #6a6a70;
+  --accent: #8b98ff;
+  --accent-ink: #0f0f10;
+  --primary: #ededef;
+  --primary-ink: #0f0f10;
+  --danger: #ff7b72;
+  --danger-ink: #0f0f10;
+  --paper: #1b1b1d;
+  --shadow: rgb(0 0 0 / 0.6);
+  --overlay: rgb(24 24 26 / 0.86);
   color-scheme: dark;
 }
-
 :root {
-  /* Motion (see design/style-lock.md). Enter and exit with --ease-out; move
-     things that stay on screen with --ease-in-out. Never ease-in on UI. */
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Motion. Enter and exit with --ease-out; move things that stay on screen
+     with --ease-in-out. Never ease-in on UI. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --dur-press: 120ms;
@@ -67,8 +78,10 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 15px/1.45 var(--font-sans);
   -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 *,
 *::before,
@@ -89,18 +102,27 @@ select {
   outline-offset: 2px;
 }
 
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 40px;
-  padding: 8px 16px;
-  border-radius: 10px;
+  padding: 8px 18px;
+  border-radius: 999px;
   border: 1px solid var(--rule-strong);
   background: var(--surface);
+  font-weight: 500;
   cursor: pointer;
 }
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
 }
 .btn.danger {
@@ -182,17 +204,18 @@ select {
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: 11px;
   background: var(--surface-2);
 }
 .seg button {
   flex: 1 0 auto;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
   padding: 4px 12px;
   min-height: 32px;
+  font-weight: 500;
   cursor: pointer;
 }
 .seg button[aria-pressed='true'],
@@ -211,14 +234,14 @@ select {
 }
 select {
   min-height: 36px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--rule-strong);
   background: var(--surface);
-  padding: 4px 8px;
+  padding: 4px 10px;
 }
 dialog {
   border: 1px solid var(--rule);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--surface);
   color: var(--ink);
   padding: 20px;
@@ -250,6 +273,8 @@ dialog[open] {
 dialog h2 {
   margin: 0 0 8px;
   font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 .toasts {
   position: fixed;
@@ -264,8 +289,8 @@ dialog h2 {
 }
 .toast {
   margin: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 10px 16px;
+  border-radius: 14px;
   background: var(--ink);
   color: var(--bg);
   box-shadow: 0 8px 24px -10px var(--shadow);

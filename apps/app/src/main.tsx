@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { App as SystemCheck } from './App';
 import { useRoute } from './app/router';
 import { LibraryScreen } from './library/LibraryScreen';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import './app/app.css';
 import './styles.css';
 
