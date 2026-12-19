@@ -30,7 +30,7 @@ screen.
 | `--accent` / `--accent-ink` | #3346ff / #fff | #3346ff / #fff | #8b98ff / #0f0f10 | Progress, focus, links, "on" states (cobalt) |
 | `--primary` / `--primary-ink` | #0f0f10 / #fff | #2b261f / #faf6ee | #ededef / #0f0f10 | The one primary action (ink pill) |
 | `--danger` / `--danger-ink` | #d12f2f / #fff | #b8322a / #fff | #ff7b72 / #0f0f10 | Destructive |
-| `--paper` | #ffffff | #f4ecd8 | #21201f-ish (#1b1b1d UI) | The reading surface = a page's colour in the theme |
+| `--paper` | #ffffff | #f4ecd8 | #21201f | The reading surface = a page's colour in the theme |
 
 Rules: cobalt means progress and state, never a fill for big areas; the
 primary action is an ink pill; only one per view. The reader background is
