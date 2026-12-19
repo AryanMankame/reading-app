@@ -1,5 +1,5 @@
 import { Icon } from '../app/icons';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { Settings } from '../app/settings';
 import type { Bookmark } from '../library/BookStore';
 import type { TocItem } from './PdfDocument';
@@ -71,8 +71,19 @@ function TocList({ items, current, onPick }: { items: TocItem[]; current: number
   );
 }
 
+const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const subscribeMotion = (cb: () => void) => {
+  motionQuery?.addEventListener('change', cb);
+  return () => motionQuery?.removeEventListener('change', cb);
+};
+/** True when the system asks for reduced motion. */
+function useReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeMotion, () => motionQuery?.matches ?? false);
+}
+
 export function SettingsPanel(props: { settings: Settings; set: <K extends keyof Settings>(k: K, v: Settings[K]) => void }) {
   const { settings, set } = props;
+  const reduced = useReducedMotion();
   return (
     <aside className="panel settings" aria-label="Reading settings">
       <h2>Theme</h2>
@@ -91,6 +102,11 @@ export function SettingsPanel(props: { settings: Settings; set: <K extends keyof
           </button>
         ))}
       </div>
+      {reduced && settings.turnMode === 'curl' && (
+        <p className="muted small setting-note" data-testid="reduced-motion-note">
+          Your device asks for reduced motion, so pages slide instead of curling.
+        </p>
+      )}
       <h2>Pages</h2>
       <div className="seg" role="group" aria-label="Pages on screen">
         {(

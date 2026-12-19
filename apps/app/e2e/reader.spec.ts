@@ -130,6 +130,19 @@ test('dark theme darkens the page', async ({ page }) => {
   await expect.poll(async () => (await read())[0]).toBeLessThan(60);
 });
 
+test.describe('with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('the settings say pages slide instead of curling', async ({ page }) => {
+    await importSample(page);
+    await openBook(page);
+    expect(await page.evaluate(() => window.__reader!.engine.effectiveMode())).toBe('slide');
+    await showChrome(page);
+    await page.getByRole('button', { name: 'Reading settings' }).click();
+    await expect(page.getByTestId('reduced-motion-note')).toBeVisible();
+  });
+});
+
 test('double-tap zooms in, Done zooms out', async ({ page }) => {
   await importSample(page);
   await openBook(page);

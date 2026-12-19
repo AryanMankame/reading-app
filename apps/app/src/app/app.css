@@ -52,6 +52,16 @@
   color-scheme: dark;
 }
 
+:root {
+  /* Motion (see design/style-lock.md). Enter and exit with --ease-out; move
+     things that stay on screen with --ease-in-out. Never ease-in on UI. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur-panel: 220ms;
+}
+
 html,
 body {
   margin: 0;
@@ -98,6 +108,20 @@ select {
   border-color: var(--danger);
   color: var(--danger-ink);
   font-weight: 600;
+}
+.icon-btn,
+.btn,
+.seg button {
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-press) var(--ease-out);
+}
+/* Press feedback: a small give under the finger. */
+.icon-btn:active:not(:disabled),
+.btn:active:not(:disabled),
+.seg button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .icon-btn {
   display: inline-grid;
@@ -198,6 +222,25 @@ dialog {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.35);
 }
+/* Dialogs and toasts arrive; they don't pop. */
+dialog[open] {
+  transition:
+    opacity var(--dur-panel) var(--ease-out),
+    transform var(--dur-panel) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.toast {
+  transition:
+    opacity var(--dur-panel) var(--ease-out),
+    transform var(--dur-panel) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
 dialog h2 {
   margin: 0 0 8px;
   font-size: 1.15rem;
@@ -224,4 +267,28 @@ dialog h2 {
 .toast.error {
   background: var(--danger);
   color: var(--danger-ink);
+}
+
+/* Reduced motion: keep the fades (they explain what changed), drop the
+   movement and the press scale. The page-turn engine has its own rule
+   (Curl becomes Slide, docs/adr/0009). */
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn:active,
+  .btn:active,
+  .seg button:active {
+    transform: none;
+  }
+  dialog[open],
+  .toast,
+  .panel,
+  .popover,
+  .ann-menu.above,
+  .ann-menu.below {
+    @starting-style {
+      transform: none;
+    }
+  }
+  .chrome {
+    transition: opacity var(--dur-panel) linear;
+  }
 }
