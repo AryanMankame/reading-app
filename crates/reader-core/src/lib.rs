@@ -27,7 +27,7 @@ pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Version of the document parser. Stored on every book so that a later
 /// parser change can trigger a re-parse and a re-anchor of highlights.
 /// Bumped whenever parser output (blocks, ids, reading order) can change.
-pub const PARSER_VERSION: u32 = 1;
+pub const PARSER_VERSION: u32 = 2;
 
 /// Static facts about the core, shown in the UI and debug overlay.
 pub fn core_info() -> CoreInfo {

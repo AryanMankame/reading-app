@@ -5,7 +5,9 @@
 //! * the **body text size** over the whole book,
 //! * **running headers and footers**: text in the top or bottom band of the
 //!   page that repeats on many pages (digits ignored, so "Chapter 3 · 41"
-//!   and "Chapter 3 · 42" match), and lone page numbers;
+//!   and "Chapter 3 · 42" match), or whose part before or after a separator
+//!   does ("Book Title • Chapter Two" on every page of a book whose chapter
+//!   changes), and lone page numbers;
 //! * **headings and their levels**: bigger fonts are higher levels;
 //! * **references**: blocks after a "References" heading;
 //! * **stable ids** and each block's **parent** heading.
@@ -41,6 +43,22 @@ fn running_key(text: &str) -> String {
         }
     }
     out.trim().to_string()
+}
+
+/// Parts of a running header split at separators ("Book • Chapter" gives
+/// "book" and "chapter"). Only for keys with a separator; short parts are
+/// dropped so a stray "Ch." does not match everything.
+fn running_parts(key: &str) -> Vec<String> {
+    let parts: Vec<String> = key
+        .split(['•', '·', '|', '—', '–'])
+        .map(|p| p.trim().to_string())
+        .filter(|p| p.chars().count() >= 8)
+        .collect();
+    if key.contains(['•', '·', '|', '—', '–']) {
+        parts
+    } else {
+        Vec::new()
+    }
 }
 
 fn is_page_number(text: &str) -> bool {
@@ -115,7 +133,11 @@ impl Analyzer {
                 let top = b.bbox.y + b.bbox.h <= BAND * 1.6 && b.bbox.y < BAND;
                 let bottom = b.bbox.y >= 1.0 - BAND * 1.6 && b.bbox.y + b.bbox.h > 1.0 - BAND;
                 if top || bottom {
-                    keys.push((top, running_key(&slice(&p.text, b.start, b.end))));
+                    let key = running_key(&slice(&p.text, b.start, b.end));
+                    for part in running_parts(&key) {
+                        keys.push((top, format!("part:{part}")));
+                    }
+                    keys.push((top, key));
                 }
             }
             keys.sort();
@@ -134,9 +156,12 @@ impl Analyzer {
                 if !(top || bottom) {
                     continue;
                 }
-                let repeated = seen
-                    .get(&(top, running_key(&t)))
-                    .is_some_and(|&n| n >= min_repeats);
+                let key = running_key(&t);
+                let count = |k: String| seen.get(&(top, k)).copied().unwrap_or(0);
+                let repeated = count(key.clone()) >= min_repeats
+                    || running_parts(&key)
+                        .into_iter()
+                        .any(|part| count(format!("part:{part}")) >= min_repeats);
                 if repeated || (is_page_number(&t) && b.lines == 1) {
                     b.kind = if top {
                         BlockKind::Header
@@ -371,6 +396,38 @@ mod tests {
                 .all(|b| b.text.trim().parse::<u32>().is_err())
         );
         assert_eq!(doc.body_size, 10.0);
+    }
+
+    #[test]
+    fn drops_running_headers_whose_chapter_part_changes() {
+        // "Book title • chapter title": the chapter part changes every
+        // other page, so only the book part repeats on enough pages.
+        let pages: Vec<PageInput> = (0..8u32)
+            .map(|i| {
+                let mut p = page(
+                    i,
+                    &["Body text of the page goes on for a while here."],
+                    None,
+                );
+                let chapter = [
+                    "Beginnings",
+                    "Middles Matter",
+                    "Endings Here",
+                    "Appendix Notes",
+                ][i as usize / 2];
+                p.runs[0].text = format!("The Book of Examples • {chapter}");
+                p
+            })
+            .collect();
+        let doc = parse(&pages);
+        assert!(
+            doc.blocks
+                .iter()
+                .all(|b| !b.text.contains("Book of Examples")),
+            "{:#?}",
+            doc.blocks
+        );
+        assert_eq!(doc.blocks.len(), 8);
     }
 
     #[test]

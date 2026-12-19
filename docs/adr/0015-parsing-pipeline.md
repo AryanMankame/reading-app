@@ -35,7 +35,10 @@ run as WebAssembly in the core worker:
    per UTF-16 unit; selection, highlights and search use it.
 6. **Document pass** (`document.rs`): body size over the whole book; running
    headers/footers (text in the top/bottom 9% repeating on 30%+ of pages,
-   digits ignored) and lone page numbers are dropped; blocks are classified
+   digits ignored, or whose part before or after a separator • · | – —
+   repeats, as in "Book title • Chapter title"; parser v2) and lone page
+   numbers are dropped; search in the reader skips the text outside the
+   remaining blocks; blocks are classified
    (heading by relative size or bold, list item, caption, footnote, reference
    after a "References" heading, figure, equation); heading levels by size;
    each block gets a parent heading and a **stable id** (`ids.rs`: FNV-1a of
