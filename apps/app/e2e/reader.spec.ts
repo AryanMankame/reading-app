@@ -23,7 +23,8 @@ async function openBook(page: Page) {
   await page.waitForFunction(() => !!window.__reader?.engine.currentPages.next?.[0]);
 }
 
-const label = (page: Page) => page.getByTestId('page-label');
+/** The page number field in the bottom bar. */
+const pageField = (page: Page) => page.getByTestId('goto-input');
 
 /** Tap the middle of the page to show or hide the controls. */
 async function showChrome(page: Page) {
@@ -51,11 +52,11 @@ test('import a PDF, recognise a duplicate, open and turn pages', async ({ page }
   await expect(page.getByTestId('book')).toHaveCount(1);
 
   await openBook(page);
-  await expect(label(page)).toContainText('1 / 40');
+  await expect(pageField(page)).toHaveValue('1');
   await tapEdge(page, 'right');
-  await expect(label(page)).toContainText('2 / 40');
+  await expect(pageField(page)).toHaveValue('2');
   await tapEdge(page, 'left');
-  await expect(label(page)).toContainText('1 / 40');
+  await expect(pageField(page)).toHaveValue('1');
   expect(errors).toEqual([]);
 });
 
@@ -64,15 +65,30 @@ test('go to page, contents, bookmarks, and the position survive a reload', async
   await openBook(page);
 
   await showChrome(page);
-  await label(page).click();
-  await page.getByTestId('goto-input').fill('20');
-  await page.getByRole('button', { name: 'Go', exact: true }).click();
-  await expect(label(page)).toContainText('20 / 40');
+  await pageField(page).fill('20');
+  await pageField(page).press('Enter');
+  await expect(pageField(page)).toHaveValue('20');
+  await expect(pageField(page)).not.toBeFocused();
+
+  // Escape keeps the page; a number past the end goes to the last page.
+  await pageField(page).fill('7');
+  await pageField(page).press('Escape');
+  await expect(pageField(page)).toHaveValue('20');
+  await pageField(page).fill('999');
+  await pageField(page).press('Enter');
+  await expect(pageField(page)).toHaveValue('40');
+
+  // G puts the cursor in the field.
+  await page.locator('body').press('g');
+  await expect(pageField(page)).toBeFocused();
+  await page.keyboard.type('20');
+  await page.keyboard.press('Enter');
+  await expect(pageField(page)).toHaveValue('20');
 
   await page.getByRole('button', { name: 'Contents and bookmarks' }).click();
   await page.getByRole('button', { name: /Two-Column Papers/ }).click();
-  await expect(label(page)).toContainText('28 / 40');
-  await expect(label(page)).toContainText('Two-Column Papers');
+  await expect(pageField(page)).toHaveValue('28');
+  await expect(page.getByTestId('chapter-label')).toHaveText('5. Two-Column Papers');
 
   await page.getByTestId('bookmark-toggle').click();
   await expect(page.getByTestId('bookmark-toggle')).toHaveAttribute('aria-pressed', 'true');
@@ -81,7 +97,7 @@ test('go to page, contents, bookmarks, and the position survive a reload', async
   await page.waitForTimeout(600); // position is saved after a short pause
   await page.reload();
   await page.waitForFunction(() => !!window.__reader?.engine.currentPages.current[0]);
-  await expect(label(page)).toContainText('28 / 40');
+  await expect(pageField(page)).toHaveValue('28');
   await showChrome(page);
   await expect(page.getByTestId('bookmark-toggle')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Contents and bookmarks' }).click();
@@ -94,11 +110,11 @@ test('wide screens show two pages and turn them as a spread', async ({ page }) =
   await importSample(page);
   await openBook(page);
   await expect.poll(() => page.evaluate(() => window.__reader!.layout())).toBe('spread');
-  await expect(label(page)).toContainText('1–2 / 40');
+  await expect(pageField(page)).toHaveValue('1–2');
   await tapEdge(page, 'right');
-  await expect(label(page)).toContainText('3–4 / 40');
+  await expect(pageField(page)).toHaveValue('3–4');
   await tapEdge(page, 'left');
-  await expect(label(page)).toContainText('1–2 / 40');
+  await expect(pageField(page)).toHaveValue('1–2');
 });
 
 test('dark theme darkens the page', async ({ page }) => {
@@ -148,7 +164,7 @@ test('the sample book opens from the empty library', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try a sample book' }).click();
   await page.waitForFunction(() => !!window.__reader?.engine.currentPages.current[0]);
-  await expect(label(page)).toContainText('1 / 40');
+  await expect(pageField(page)).toHaveValue('1');
 });
 
 test('ctrl + scroll (trackpad pinch) zooms on desktop, and the zoomed text is re-rendered sharp', async ({ page }) => {

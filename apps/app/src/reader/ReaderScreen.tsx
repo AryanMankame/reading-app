@@ -19,6 +19,7 @@ import { NotesPanel } from './NotesPanel';
 import { cleanText, hitTest, isOnText, rangeRects, wordAt, type PageText } from './pageText';
 import { analyzeBook, tocFromHeadings } from './analyzeBook';
 import type { Block } from '../core-bridge/generated/Block';
+import { PageField } from './PageField';
 import { PageTextSource } from './PageTextSource';
 import { PdfDocument, type TocItem } from './PdfDocument';
 import { PdfPageSource } from './PdfPageSource';
@@ -99,7 +100,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const theme = useResolvedTheme();
   const wrapRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
-  const gotoRef = useRef<HTMLDialogElement>(null);
+  const gotoRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLDialogElement>(null);
 
   const [book, setBook] = useState<Book | null>(null);
@@ -113,7 +114,6 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [scrub, setScrub] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
-  const [gotoValue, setGotoValue] = useState('');
   const [selection, setSelection] = useState<TextRange | null>(null);
   const [menu, setMenu] = useState<Menu>(null);
   const [note, setNote] = useState<{ id: string; text: string } | null>(null);
@@ -893,7 +893,10 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         engine.turn('back');
       } else if (e.key === 'Home') goTo(0);
       else if (e.key === 'End') goTo(r.current.pageCount - 1);
-      else if (e.key === 'g') openGoto();
+      else if (e.key === 'g') {
+        e.preventDefault(); // or the "g" lands in the field
+        openGoto();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -924,9 +927,10 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     setBookmarks(await store.bookmarks(bookId));
   };
 
+  /** G: show the controls and put the cursor in the page number. */
   const openGoto = () => {
-    setGotoValue(String((currentPages[0] ?? 0) + 1));
-    gotoRef.current?.showModal();
+    setChrome(true);
+    gotoRef.current?.focus();
   };
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => updateSettings({ [k]: v } as Partial<Settings>);
@@ -1078,7 +1082,14 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         <a href="#/" className="icon-btn" aria-label="Back to the library">
           ‹
         </a>
-        <span className="book-title">{book?.title ?? 'Opening…'}</span>
+        <div className="title-block">
+          <span className="book-title">{book?.title ?? 'Opening…'}</span>
+          {chapter && (
+            <span className="chapter-title" data-testid="chapter-label">
+              {chapter}
+            </span>
+          )}
+        </div>
         <button type="button" className="icon-btn" aria-label="Search in this book" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
           ⌕
         </button>
@@ -1115,10 +1126,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           }}
           data-testid="scrubber"
         />
-        <button type="button" className="page-label" onClick={openGoto} data-testid="page-label" title="Go to page">
-          {label}
-          {chapter && <span className="chapter"> · {chapter}</span>}
-        </button>
+        {pageCount > 0 && <PageField value={label.split(' / ')[0] ?? ''} pageCount={pageCount} onGo={goTo} inputRef={gotoRef} />}
       </footer>
 
       {zoomed && (
@@ -1180,37 +1188,6 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           </p>
         </div>
       )}
-
-      <dialog ref={gotoRef} className="goto" aria-label="Go to page">
-        <form
-          method="dialog"
-          onSubmit={() => {
-            const p = Number(gotoValue);
-            if (Number.isFinite(p)) goTo(p - 1);
-          }}
-        >
-          <h2>Go to page</h2>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={pageCount}
-            value={gotoValue}
-            onChange={(e) => setGotoValue(e.target.value)}
-            aria-label={`Page number, 1 to ${pageCount}`}
-            data-testid="goto-input"
-            autoFocus
-          />
-          <div className="confirm-actions">
-            <button type="button" className="btn" onClick={() => gotoRef.current?.close()}>
-              Cancel
-            </button>
-            <button type="submit" className="btn primary">
-              Go
-            </button>
-          </div>
-        </form>
-      </dialog>
 
       <dialog
         ref={noteRef}

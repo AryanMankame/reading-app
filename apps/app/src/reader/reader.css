@@ -74,13 +74,24 @@
   color: inherit;
   font-size: 28px;
 }
-.book-title {
+.title-block {
   flex: 1;
   min-width: 0;
+  display: grid;
+  line-height: 1.25;
+}
+.book-title,
+.chapter-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.book-title {
   font-weight: 600;
+}
+.chapter-title {
+  font-size: 13px;
+  color: var(--muted);
 }
 .scrubber {
   flex: 1;
@@ -88,18 +99,33 @@
   min-height: 36px;
   accent-color: var(--accent);
 }
-.page-label {
-  border: 0;
-  background: none;
-  padding: 6px 4px;
-  cursor: pointer;
+/* The page number you can type in, and the page count after it. */
+.page-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  max-width: 55%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.page-label .chapter {
+.page-field input {
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.page-field input:hover {
+  border-color: var(--muted);
+}
+.page-field input:focus {
+  border-color: var(--accent);
+}
+.page-total {
   color: var(--muted);
 }
 .panel {
@@ -191,16 +217,6 @@
   text-align: center;
   padding: 24px;
 }
-.goto input {
-  width: 100%;
-  min-height: 44px;
-  font-size: 18px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--rule);
-  background: var(--bg);
-}
-
 /* --- selection and annotations ------------------------------------------ */
 .sel-layer {
   position: absolute;

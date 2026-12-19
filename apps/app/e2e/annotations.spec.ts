@@ -128,7 +128,7 @@ test('search in the book and jump to a result', async ({ page }) => {
   const hits = page.getByTestId('search-hit');
   await expect(hits.first()).toContainText('Two-Column');
   await hits.first().click();
-  await expect(page.getByTestId('page-label')).toContainText('28 / 40');
+  await expect(page.getByTestId('goto-input')).toHaveValue('28');
   await expect(page.locator('.flash-rect').first()).toBeVisible();
 });
 
@@ -154,7 +154,7 @@ test.describe('on a touch screen', () => {
     await touch('touchEnd', at.x1, at.y0);
     await expect(page.getByTestId('ann-menu')).toBeVisible();
     // The page did not turn.
-    await expect(page.getByTestId('page-label')).toContainText('1 / 40');
+    await expect(page.getByTestId('goto-input')).toHaveValue('1');
     await page.getByRole('button', { name: 'Highlight blue' }).click();
     await page.getByRole('button', { name: 'Notes and highlights' }).click();
     await expect(notes(page).first()).toContainText('clearest statement');
