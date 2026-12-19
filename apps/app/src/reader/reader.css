@@ -68,11 +68,10 @@
   pointer-events: auto;
 }
 .chrome a.icon-btn {
-  display: grid;
-  place-items: center;
   text-decoration: none;
-  color: inherit;
-  font-size: 28px;
+}
+.chrome .bookmark.on {
+  color: var(--accent);
 }
 .title-block {
   flex: 1;
@@ -127,6 +126,13 @@
 }
 .page-total {
   color: var(--muted);
+}
+@media (pointer: coarse) {
+  .page-field input,
+  .toc-list button,
+  .bm-go {
+    min-height: 44px;
+  }
 }
 .panel {
   position: absolute;
@@ -265,6 +271,8 @@
   position: absolute;
   z-index: 15;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 2px;
   padding: 6px;
@@ -290,6 +298,29 @@
 .ann-color[aria-pressed='true'] {
   border-color: var(--ink);
 }
+/* On touch screens: colours on one row, actions under them, all 44px. */
+@media (pointer: coarse) {
+  .ann-menu {
+    width: min(340px, calc(100% - 16px));
+    row-gap: 4px;
+  }
+  .ann-colors {
+    flex-basis: 100%;
+    justify-content: space-around;
+    padding: 4px 0;
+  }
+  .ann-color {
+    width: 36px;
+    height: 36px;
+  }
+  .ann-sep {
+    display: none;
+  }
+  .ann-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .ann-sep {
   width: 1px;
   align-self: stretch;
@@ -297,36 +328,28 @@
   margin: 0 4px;
 }
 .ann-btn {
-  min-width: 36px;
-  min-height: 36px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
+  color: inherit;
   cursor: pointer;
-  font-size: 16px;
+}
+.ann-btn.danger {
+  color: var(--danger);
 }
 .ann-btn[aria-pressed='true'] {
   background: var(--surface-2);
 }
-.ann-btn:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .ann-btn:hover {
+    background: var(--surface-2);
+  }
 }
-.ann-icon {
-  font-weight: 700;
-  font-family: Georgia, serif;
-}
-.ann-icon.hl {
-  background: #ffe066;
-  color: #222;
-  padding: 0 3px;
-}
-.ann-icon.ul {
-  text-decoration: underline 2px;
-}
-.ann-icon.st {
-  text-decoration: line-through 2px;
-}
-
 /* --- notes panel --------------------------------------------------------- */
 .panel.notes,
 .panel.search {

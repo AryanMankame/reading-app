@@ -12,6 +12,7 @@ import {
 import type { Book, Bookmark } from '../library/BookStore';
 import type { Highlight, HighlightColor, HighlightStyle } from '../library/HighlightStore';
 import { DARK_LOOK, LIGHT_LOOK, PageTurnEngine, SEPIA_LOOK, type LookOptions } from '../pageturn';
+import { Icon } from '../app/icons';
 import { AnnotationMenu } from './AnnotationMenu';
 import { paintDecorations, type Decoration } from './annotationPaint';
 import { downloadText, exportMarkdown, slug } from './exportMarkdown';
@@ -66,7 +67,6 @@ const ZOOM_CSS_FILTER: Record<Theme, string> = {
 };
 const DOUBLE_TAP_MS = 280;
 const LONG_PRESS_MS = 450;
-const MENU_W = 320;
 
 /** Flatten the outline to find the chapter a page belongs to. */
 function chapterFor(toc: TocItem[], page: number): string | null {
@@ -961,13 +961,10 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     let rects: Box[] = overlay.sel;
     if (menuHighlight) rects = menuHighlight.selectors.pieces.flatMap((p) => toHost(p.page, p.rects));
     if (!rects.length || !menu) return null;
-    const wrapW = wrapRef.current?.clientWidth ?? 400;
     const top = Math.min(...rects.map((b) => b.y));
     const bottom = Math.max(...rects.map((b) => b.y + b.h));
-    const firstX = rects[0]!.x + rects[0]!.w / 2;
-    const y = top - 58 > 8 ? top - 58 : bottom + 12;
-    const x = Math.max(8, Math.min(wrapW - MENU_W - 8, firstX - MENU_W / 2));
-    return { x, y };
+    const x = rects[0]!.x + rects[0]!.w / 2;
+    return { top, bottom, x, width: wrapRef.current?.clientWidth ?? 400 };
   }, [overlay.sel, menu, menuHighlight, toHost]);
 
   // Drag handles to adjust a selection.
@@ -1052,7 +1049,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
       {menu && menuAt && (
         <AnnotationMenu
-          at={menuAt}
+          anchor={menuAt}
           existing={menuHighlight ? { style: menuHighlight.style, color: menuHighlight.color, hasNote: !!menuHighlight.note } : null}
           onColor={(c) => {
             if (menuHighlight) {
@@ -1080,7 +1077,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
       <header className="chrome top">
         <a href="#/" className="icon-btn" aria-label="Back to the library">
-          ‹
+          <Icon name="back" />
         </a>
         <div className="title-block">
           <span className="book-title">{book?.title ?? 'Opening…'}</span>
@@ -1091,19 +1088,16 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           )}
         </div>
         <button type="button" className="icon-btn" aria-label="Search in this book" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
-          ⌕
+          <Icon name="search" />
         </button>
         <button type="button" className="icon-btn" aria-label="Notes and highlights" aria-expanded={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
-          ✎
+          <Icon name="notes" />
         </button>
         <button type="button" className="icon-btn" aria-label="Contents and bookmarks" aria-expanded={panel === 'toc'} onClick={() => setPanel(panel === 'toc' ? null : 'toc')}>
-          ☰
-        </button>
-        <button type="button" className="icon-btn" aria-label={bookmarkHere ? 'Remove bookmark' : 'Add bookmark'} aria-pressed={!!bookmarkHere} onClick={() => void toggleBookmark()} data-testid="bookmark-toggle">
-          {bookmarkHere ? '★' : '☆'}
+          <Icon name="contents" />
         </button>
         <button type="button" className="icon-btn" aria-label="Reading settings" aria-expanded={panel === 'settings'} onClick={() => setPanel(panel === 'settings' ? null : 'settings')}>
-          Aa
+          <Icon name="type" />
         </button>
       </header>
 
@@ -1127,6 +1121,16 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           data-testid="scrubber"
         />
         {pageCount > 0 && <PageField value={label.split(' / ')[0] ?? ''} pageCount={pageCount} onGo={goTo} inputRef={gotoRef} />}
+        <button
+          type="button"
+          className={`icon-btn bookmark ${bookmarkHere ? 'on' : ''}`}
+          aria-label={bookmarkHere ? 'Remove bookmark' : 'Add bookmark'}
+          aria-pressed={!!bookmarkHere}
+          onClick={() => void toggleBookmark()}
+          data-testid="bookmark-toggle"
+        >
+          <Icon name={bookmarkHere ? 'bookmarkFilled' : 'bookmark'} />
+        </button>
       </footer>
 
       {zoomed && (

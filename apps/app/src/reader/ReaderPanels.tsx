@@ -1,3 +1,4 @@
+import { Icon } from '../app/icons';
 import { useState } from 'react';
 import type { Settings } from '../app/settings';
 import type { Bookmark } from '../library/BookStore';
@@ -42,7 +43,7 @@ export function TocPanel(props: {
                 <span className="muted">p. {bm.page + 1}</span>
               </button>
               <button type="button" className="icon-btn" aria-label={`Remove bookmark ${bm.label}`} onClick={() => props.onRemoveBookmark(bm.id)}>
-                ×
+                <Icon name="close" size={18} />
               </button>
             </li>
           ))}

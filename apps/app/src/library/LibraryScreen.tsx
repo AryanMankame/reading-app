@@ -1,3 +1,4 @@
+import { Icon } from '../app/icons';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { formatBytes, timeAgo } from '../app/format';
 import { bookHref } from '../app/router';
@@ -236,7 +237,7 @@ export function LibraryScreen() {
                 </span>
               </a>
               <button type="button" className="icon-btn delete" aria-label={`Delete ${b.title}`} onClick={() => confirmDelete(b)}>
-                ×
+                <Icon name="close" size={18} />
               </button>
             </li>
           ))}
