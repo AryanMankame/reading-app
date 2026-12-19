@@ -38,7 +38,7 @@
   padding: max(24px, env(safe-area-inset-top)) 16px 48px;
 }
 
-.page {
+.syscheck .page {
   max-width: 720px;
   margin: 0 auto;
   background: var(--paper);
@@ -48,7 +48,7 @@
   box-shadow: 0 1px 0 var(--rule), 0 12px 32px -20px rgb(0 0 0 / 0.35);
 }
 
-.eyebrow {
+.syscheck .eyebrow {
   margin: 0;
   font: 600 0.75rem/1.2 ui-sans-serif, system-ui, sans-serif;
   letter-spacing: 0.08em;
@@ -56,18 +56,18 @@
   color: var(--ink-soft);
 }
 
-h1 {
+.syscheck h1 {
   margin: 0.2em 0 0.1em;
   font-size: clamp(2rem, 6vw, 2.8rem);
   font-weight: 600;
 }
 
-.lede {
+.syscheck .lede {
   margin: 0 0 1.5em;
   color: var(--ink-soft);
 }
 
-h2 {
+.syscheck h2 {
   margin: 1.6em 0 0.4em;
   font: 600 0.85rem/1.2 ui-sans-serif, system-ui, sans-serif;
   letter-spacing: 0.06em;
@@ -75,22 +75,22 @@ h2 {
   color: var(--ink-soft);
 }
 
-.overall {
+.syscheck .overall {
   margin: 0;
   padding: 12px 16px;
   border-radius: 10px;
   border: 1px solid var(--rule);
   font: 600 1rem/1.4 ui-sans-serif, system-ui, sans-serif;
 }
-.overall.good { color: var(--good); }
-.overall.warn { color: var(--warn); }
-.overall.bad { color: var(--bad); }
+.syscheck .overall.good { color: var(--good); }
+.syscheck .overall.warn { color: var(--warn); }
+.syscheck .overall.bad { color: var(--bad); }
 
-dl {
+.syscheck dl {
   margin: 0;
 }
 
-.row {
+.syscheck .row {
   display: grid;
   grid-template-columns: 8.5rem 1fr;
   gap: 12px;
@@ -98,37 +98,37 @@ dl {
   border-top: 1px solid var(--rule);
 }
 
-dt {
+.syscheck dt {
   font: 500 0.9rem/1.5 ui-sans-serif, system-ui, sans-serif;
   color: var(--ink-soft);
 }
 
-dd {
+.syscheck dd {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-code {
+.syscheck code {
   font: 0.85rem/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
-.note {
+.syscheck .note {
   display: block;
   font-size: 0.85rem;
   color: var(--ink-soft);
 }
 
-.mark {
+.syscheck .mark {
   display: inline-block;
   width: 1.4em;
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-weight: 700;
 }
-.mark.good { color: var(--good); }
-.mark.bad { color: var(--bad); }
+.syscheck .mark.good { color: var(--good); }
+.syscheck .mark.bad { color: var(--bad); }
 
-.footer {
+.syscheck .footer {
   margin: 2em 0 0;
   font-size: 0.85rem;
   color: var(--ink-soft);

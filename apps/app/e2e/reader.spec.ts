@@ -149,7 +149,8 @@ test('delete asks first; importing the file again restores its bookmarks', async
   await expect(page.getByTestId('bookmark-toggle')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('link', { name: 'Back to the library' }).click();
 
-  await page.getByRole('button', { name: `Delete ${TITLE}` }).click();
+  await page.getByRole('button', { name: `More for ${TITLE}` }).click();
+  await page.getByRole('menuitem', { name: /Delete/ }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('Your library is empty')).toBeVisible();
 

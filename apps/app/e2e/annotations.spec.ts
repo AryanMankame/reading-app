@@ -84,7 +84,8 @@ test('tap a highlight to recolour or delete it', async ({ page }) => {
   await expect(page.getByRole('toolbar', { name: 'Edit highlight' })).toBeVisible();
   await page.getByRole('button', { name: 'Colour purple' }).click();
   await page.getByRole('button', { name: 'Notes and highlights' }).click();
-  await expect(notes(page).first()).toHaveAttribute('style', /rgb\(112, 72, 232\)/);
+  // The quote in the list is marked with the purple marker colour.
+  await expect(notes(page).first().locator('.mark')).toHaveCSS('background-color', 'rgb(208, 191, 255)');
   await page.getByRole('button', { name: 'Notes and highlights' }).click();
 
   await page.mouse.click(box.x + (at.x0 + at.x1) / 2, box.y + at.y0);

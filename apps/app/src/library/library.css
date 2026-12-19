@@ -10,43 +10,77 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 44px;
 }
 .lib-head h1 {
   margin: 0;
-  font: 600 clamp(1.6rem, 5vw, 2.2rem) / 1.1 'Iowan Old Style', Charter, Georgia, serif;
+  font: 600 clamp(1.75rem, 5vw, 2.25rem) / 1.1 'Iowan Old Style', Charter, Georgia, serif;
+  letter-spacing: -0.015em;
+}
+.lib-actions {
+  position: relative; /* the Display popover lines up with its right edge */
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .lib-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  justify-content: space-between;
+  gap: 12px;
   align-items: center;
-  margin: 16px 0 20px;
+  margin: 20px 0 24px;
+}
+.lib-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--muted);
   font-size: 14px;
+}
+.lib-sort select {
+  color: var(--ink);
+}
+.seg.icons button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  padding: 4px 8px;
 }
 .lib-busy {
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--surface-2);
 }
+/* The empty library is also the drop zone, so it keeps a dashed edge. */
 .lib-empty {
+  margin-top: 28px;
   text-align: center;
-  padding: 64px 16px;
-  border: 2px dashed var(--rule);
+  padding: 56px 20px 48px;
+  border: 1.5px dashed var(--rule-strong);
   border-radius: 16px;
 }
 .lib-empty h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
+  font: 600 1.5rem / 1.2 'Iowan Old Style', Charter, Georgia, serif;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 .lib-empty p {
   color: var(--muted);
-  margin: 0 0 18px;
+  margin: 0 auto 24px;
+  max-width: 36ch;
+  text-wrap: pretty;
 }
 .lib-empty-actions {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   justify-content: center;
   flex-wrap: wrap;
+}
+.lib-empty .lib-empty-hint {
+  margin: 20px auto 0;
+  font-size: 13px;
 }
 .lib-books {
   list-style: none;
@@ -55,8 +89,8 @@
 }
 .lib-books.grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 22px 18px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 28px 20px;
 }
 .lib-books.list {
   display: grid;
@@ -73,13 +107,17 @@
 }
 .grid .book-link {
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+}
+/* Room on the right of the title for the "⋯" button. */
+.grid .book-text {
+  padding-right: 36px;
 }
 .list .book-link {
   gap: 14px;
   align-items: center;
   padding: 8px;
-  padding-right: 48px;
+  padding-right: 56px;
   background: var(--surface);
   border: 1px solid var(--rule);
 }
@@ -148,29 +186,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.book .delete {
+.book .book-more {
   position: absolute;
+}
+.book-more .icon-btn {
   color: var(--muted);
 }
-.grid .book .delete {
-  top: 4px;
-  right: 4px;
-  background: var(--overlay);
-  min-width: 32px;
-  min-height: 32px;
-  border-radius: 999px;
-  opacity: 0.9;
+.grid .book-more {
+  top: 0;
+  right: -8px;
+  /* Level with the title, just under the cover: the cover is 2:3, so its
+     height is 150% of the card's width (and margin % is of the width). */
+  margin-top: 150%;
 }
-.list .book .delete {
+.list .book-more {
   top: 50%;
-  right: 6px;
+  right: 8px;
   transform: translateY(-50%);
 }
 .lib-foot {
-  margin-top: 36px;
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
   color: var(--muted);
   font-size: 13px;
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+.lib-foot p {
+  margin: 0;
+}
+.lib-diag summary {
+  cursor: pointer;
+}
+.lib-diag[open] summary {
+  margin-bottom: 4px;
 }
 .lib-drop {
   position: fixed;
@@ -190,4 +242,61 @@
   gap: 10px;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+/* --- popovers and menus (library) ---------------------------------------- */
+.pop-anchor {
+  position: relative;
+}
+.popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px -18px var(--shadow);
+}
+.pop-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.popover.menu {
+  min-width: 140px;
+  padding: 6px;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.menu-item.danger {
+  color: var(--danger);
+}
+.menu-item:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .menu-item:hover {
+    background: var(--surface-2);
+  }
+}
+@media (pointer: coarse) {
+  .menu-item {
+    min-height: 44px;
+  }
 }
