@@ -111,6 +111,9 @@ describe('solveCurl', () => {
       [{ x: 400, y: 0 }, 1],
       [{ x: 400, y: 600 }, 0],
     ] as const) {
+      // The largest jump of any grid point over the whole drag, checked once
+      // (an expect per point made this test 1.6 million expects and slow).
+      let worst = { jump: 0, step: 0, x: 0, y: 0 };
       let prev = solveCurl(g, g, page, physics, tilt);
       for (let i = 1; i <= 780; i++) {
         const f = { x: g.x - i, y: g.y + (g.y === 0 ? 0.25 : -0.25) * i };
@@ -118,10 +121,12 @@ describe('solveCurl', () => {
         for (const [x, y] of grid) {
           const a = curlPoint(x, y, prev);
           const b = curlPoint(x, y, c);
-          expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(6);
+          const jump = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+          if (jump > worst.jump) worst = { jump, step: i, x, y };
         }
         prev = c;
       }
+      expect(worst.jump, `grab ${g.x},${g.y} tilt ${tilt}: point ${worst.x},${worst.y} at step ${worst.step}`).toBeLessThan(6);
     }
   });
 
