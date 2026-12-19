@@ -14,6 +14,7 @@ export function openWasmSqliteDb(): { db: SerializedDb; files: FileStore } {
     exec: (sql, params) => rpc.call('exec', sql, params),
     select: (sql, params) => rpc.call('select', sql, params),
     execScript: (sql) => rpc.call('execScript', sql),
+    execBatch: (sql, rows) => rpc.call('execBatch', sql, rows),
     info: () => rpc.call('info'),
   };
   const files: FileStore = {

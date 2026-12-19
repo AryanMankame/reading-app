@@ -1,6 +1,7 @@
 /** App-wide services, created once: database, files, core and the book store. */
 import { getCore } from '../core-bridge';
 import type { CoreApi } from '../core-bridge/CoreApi';
+import { BlockStore } from '../library/BlockStore';
 import { BookStore } from '../library/BookStore';
 import { HighlightStore } from '../library/HighlightStore';
 import { openDb, type Db, type FileStore } from '../storage';
@@ -12,6 +13,7 @@ export interface Services {
   core: CoreApi;
   store: BookStore;
   highlights: HighlightStore;
+  blocks: BlockStore;
 }
 
 let services: Promise<Services> | undefined;
@@ -22,7 +24,7 @@ export function getServices(): Promise<Services> {
     const { db, files } = await openDb();
     await loadSettings(db);
     const newId = () => core.newId();
-    return { db, files, core, store: new BookStore(db, files, newId), highlights: new HighlightStore(db, newId) };
+    return { db, files, core, store: new BookStore(db, files, newId), highlights: new HighlightStore(db, newId), blocks: new BlockStore(db) };
   })();
   return services;
 }

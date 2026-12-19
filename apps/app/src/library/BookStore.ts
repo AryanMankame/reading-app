@@ -190,14 +190,14 @@ export class BookStore {
   }
 
   /** Save the reading position and the book's progress (0..1) and last-opened time. */
-  async setPosition(bookId: string, page: number, pageCount: number): Promise<void> {
+  async setPosition(bookId: string, page: number, pageCount: number, blockId: string | null = null): Promise<void> {
     const now = this.now();
     const progress = pageCount > 1 ? Math.min(1, Math.max(0, page / (pageCount - 1))) : 1;
     await this.db.transaction(async (tx) => {
       await tx.exec(
-        `INSERT INTO reading_positions (book_id, block_id, page, updated_at) VALUES (?, NULL, ?, ?)
-         ON CONFLICT (book_id) DO UPDATE SET page = excluded.page, updated_at = excluded.updated_at`,
-        [bookId, page, now],
+        `INSERT INTO reading_positions (book_id, block_id, page, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (book_id) DO UPDATE SET block_id = excluded.block_id, page = excluded.page, updated_at = excluded.updated_at`,
+        [bookId, blockId, page, now],
       );
       await tx.exec('UPDATE books SET progress = ?, last_opened_at = ?, updated_at = ? WHERE id = ?', [
         progress,

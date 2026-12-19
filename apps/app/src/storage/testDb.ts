@@ -16,6 +16,7 @@ export async function openTestDb(): Promise<SerializedDb> {
     exec: async (sql, params) => h.exec(sql, params),
     select: async (sql, params) => h.select(sql, params),
     execScript: async (sql) => h.execScript(sql),
+    execBatch: async (sql, rows) => h.execBatch(sql, rows),
     info: async () => h.info(),
   });
 }

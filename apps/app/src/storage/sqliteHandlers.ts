@@ -24,6 +24,17 @@ export function makeSqliteHandlers(db: Database, info: DbInfo) {
     execScript(sql: string): void {
       db.exec(sql);
     },
+    execBatch(sql: string, rows: readonly (readonly SqlValue[])[]): void {
+      const stmt = db.prepare(sql);
+      try {
+        for (const row of rows) {
+          stmt.bind(row as SqlValue[]).stepReset();
+          stmt.clearBindings();
+        }
+      } finally {
+        stmt.finalize();
+      }
+    },
     info(): DbInfo {
       return info;
     },

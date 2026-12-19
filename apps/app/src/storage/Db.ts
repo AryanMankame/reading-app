@@ -34,6 +34,8 @@ export interface Db {
   select<T extends object = Row>(sql: string, params?: readonly SqlValue[]): Promise<T[]>;
   /** Run a script of several statements with no parameters (used by migrations). */
   execScript(sql: string): Promise<void>;
+  /** Run one statement once per parameter row, in one round trip (bulk inserts). */
+  execBatch(sql: string, rows: readonly (readonly SqlValue[])[]): Promise<void>;
   /**
    * Run `fn` inside BEGIN/COMMIT. If `fn` throws, the transaction is rolled
    * back and the error is re-thrown. Other callers wait until it finishes, so
@@ -52,6 +54,7 @@ export interface DbDriver {
   exec(sql: string, params: readonly SqlValue[]): Promise<ExecResult>;
   select(sql: string, params: readonly SqlValue[]): Promise<Row[]>;
   execScript(sql: string): Promise<void>;
+  execBatch(sql: string, rows: readonly (readonly SqlValue[])[]): Promise<void>;
   info(): Promise<DbInfo>;
 }
 
@@ -76,6 +79,10 @@ export class SerializedDb implements Db {
 
   execScript(sql: string): Promise<void> {
     return this.enqueue(() => this.driver.execScript(sql));
+  }
+
+  execBatch(sql: string, rows: readonly (readonly SqlValue[])[]): Promise<void> {
+    return this.enqueue(() => this.driver.execBatch(sql, rows));
   }
 
   info(): Promise<DbInfo> {
@@ -124,6 +131,10 @@ class TransactionDb implements Db {
 
   execScript(sql: string): Promise<void> {
     return this.guard(() => this.driver.execScript(sql));
+  }
+
+  execBatch(sql: string, rows: readonly (readonly SqlValue[])[]): Promise<void> {
+    return this.guard(() => this.driver.execBatch(sql, rows));
   }
 
   info(): Promise<DbInfo> {
