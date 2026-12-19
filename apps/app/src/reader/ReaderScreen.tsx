@@ -17,10 +17,13 @@ import { paintDecorations, type Decoration } from './annotationPaint';
 import { downloadText, exportMarkdown, slug } from './exportMarkdown';
 import { NotesPanel } from './NotesPanel';
 import { cleanText, hitTest, isOnText, rangeRects, wordAt, type PageText } from './pageText';
+import { analyzeBook, tocFromHeadings } from './analyzeBook';
+import type { Block } from '../core-bridge/generated/Block';
+import { PageTextSource } from './PageTextSource';
 import { PdfDocument, type TocItem } from './PdfDocument';
 import { PdfPageSource } from './PdfPageSource';
 import { SettingsPanel, TocPanel } from './ReaderPanels';
-import { reanchor } from './reanchor';
+import { reanchor, type BlockIndex } from './reanchor';
 import type { SearchHit } from './search';
 import { SearchPanel } from './SearchPanel';
 import { buildSelectors, isEmpty, ordered, type TextPos, type TextRange } from './selection';
@@ -38,6 +41,8 @@ declare global {
       zoomed: () => boolean;
       /** Host coordinates of a text in the current view (test hook). */
       locate: (text: string) => Promise<{ x0: number; y0: number; x1: number; y1: number } | null>;
+      /** Number of parsed blocks (0 until the background analysis is done). */
+      blocks: () => number;
     };
   }
 }
@@ -116,6 +121,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const [toast, setToast] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [textsVersion, setTextsVersion] = useState(0);
+  const [tocDetected, setTocDetected] = useState(false);
+  const [analysis, setAnalysis] = useState<{ done: number; total: number } | null>(null);
 
   // Mutable state shared with event handlers.
   const r = useRef({
@@ -131,6 +138,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     tapTimer: 0,
     highlights: [] as Highlight[],
     texts: new Map<number, PageText>(),
+    textSource: null as PageTextSource | null,
+    blocks: [] as Block[],
+    blockIndex: new Map() as Map<string, { page: number; start: number; end: number }>,
     selection: null as TextRange | null,
   });
 
@@ -226,7 +236,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     window.clearTimeout(r.current.saveTimer);
     r.current.saveTimer = window.setTimeout(async () => {
       const { store } = await getServices();
-      await store.setPosition(bookId, r.current.start, r.current.pageCount);
+      const page = r.current.start;
+      const first = r.current.blocks.find((b) => b.page === page && b.kind !== 'figure');
+      await store.setPosition(bookId, page, r.current.pageCount, first?.id ?? null);
     }, 400);
   }, [bookId]);
 
@@ -338,6 +350,14 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     // Close the selection right away; saving happens in the background.
     clearSelection();
     if (!selectors) return null;
+    // Block selector: the block (stable id) the highlight starts in.
+    const piece = selectors.pieces[0];
+    const blk = piece && r.current.blocks.find((b) => b.page === piece.page && b.start <= piece.start && piece.start < b.end);
+    if (piece && blk) {
+      selectors.blockId = blk.id;
+      selectors.blockStart = piece.start - blk.start;
+      selectors.blockEnd = Math.min(piece.end, blk.end) - blk.start;
+    }
     const { highlights: store } = await getServices();
     const h = await store.add(bookId, { style, color, selectors });
     const next = [...r.current.highlights, h].sort((a, b) => a.page - b.page || (a.selectors.pieces[0]?.start ?? 0) - (b.selectors.pieces[0]?.start ?? 0));
@@ -414,6 +434,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           layout: 'single',
         });
         const source = new PdfPageSource(doc);
+        const textSource = new PageTextSource(doc, core);
         source.setDecorator((i) => decorationsFor(r.current.highlights, i));
         const zoom = new ZoomLayer(wrap, async (page, devicePerCss, ox, oy, w, h, signal) => {
           const pt = await doc.pageSize(page);
@@ -431,7 +452,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           paintDecorations(ctx, decorations, zoom.box.width * devicePerCss, zoom.box.height * devicePerCss, ox, oy);
           return createImageBitmap(canvas);
         });
-        Object.assign(r.current, { engine, doc, source, zoom, pageCount: doc.pageCount, start: pos?.page ?? 0 });
+        Object.assign(r.current, { engine, doc, source, zoom, textSource, pageCount: doc.pageCount, start: pos?.page ?? 0 });
         window.__reader = {
           engine,
           page: () => r.current.start,
@@ -439,7 +460,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           zoomed: () => !!r.current.zoom?.active,
           locate: async (text) => {
             for (const v of viewRects()) {
-              const t = await doc.pageText(v.page);
+              const t = await textSource.pageText(v.page);
               const i = t.text.indexOf(text);
               if (i < 0) continue;
               const rects = rangeRects(t, i, i + text.length);
@@ -450,6 +471,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
             }
             return null;
           },
+          blocks: () => r.current.blocks.length,
         };
 
         source.onReady = () => {
@@ -508,19 +530,59 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
         setBook(b);
         await store.markOpened(bookId);
-        void doc.outline().then((t) => !cancelled && setToc(t));
         void store.bookmarks(bookId).then((bm) => !cancelled && setBookmarks(bm));
 
+        // The parsed document model: load it, or build it in the background.
+        const { blocks: blockStore } = await getServices();
+        const info = await core.coreInfo();
+        const outline = await doc.outline();
+        const useModel = (blocks: Block[]) => {
+          r.current.blocks = blocks;
+          r.current.blockIndex = new Map(blocks.map((x) => [x.id, { page: x.page, start: x.start, end: x.end }]));
+          if (!outline.length) {
+            setToc(tocFromHeadings(blocks.filter((x) => x.kind === 'heading')));
+            setTocDetected(true);
+          }
+        };
+        if (!cancelled) setToc(outline);
+        const current = b.parserVersion === info.parserVersion && (await blockStore.count(bookId)) > 0;
+        if (current) useModel(await blockStore.all(bookId));
+
         // Check every highlight still points at its text (docs/adr/0013).
-        if (list.length) {
-          const result = await reanchor(list, doc.pageCount, (p) => doc.pageText(p), (q) => core.findQuotes(q));
-          if (!cancelled && result.changed.length) {
-            for (const h of result.changed) await hlStore.update(h.id, { selectors: h.selectors, orphaned: h.orphaned });
-            const byId = new Map(result.changed.map((h) => [h.id, h]));
-            applyHighlights(
-              r.current.highlights.map((h) => byId.get(h.id) ?? h),
-              result.changed.flatMap((h) => [...pagesOf(h), ...pagesOf(list.find((x) => x.id === h.id)!)]),
+        const checkHighlights = async (index: BlockIndex | undefined) => {
+          const list = r.current.highlights;
+          if (!list.length || cancelled) return;
+          const result = await reanchor(list, doc.pageCount, (p) => textSource.pageText(p), (q) => core.findQuotes(q), index);
+          if (cancelled || !result.changed.length) return;
+          for (const h of result.changed) await hlStore.update(h.id, { selectors: h.selectors, orphaned: h.orphaned });
+          const byId = new Map(result.changed.map((h) => [h.id, h]));
+          applyHighlights(
+            r.current.highlights.map((h) => byId.get(h.id) ?? h),
+            result.changed.flatMap((h) => [...pagesOf(h), ...pagesOf(list.find((x) => x.id === h.id)!)]),
+          );
+        };
+        await checkHighlights(current ? r.current.blockIndex : undefined);
+
+        if (!current && !cancelled) {
+          const abort = new AbortController();
+          cleanups.push(() => abort.abort());
+          setAnalysis({ done: 0, total: doc.pageCount });
+          try {
+            const model = await analyzeBook(
+              doc,
+              core,
+              (done, total) => !cancelled && setAnalysis({ done, total }),
+              abort.signal,
+              () => engine.busy,
             );
+            if (model && !cancelled) {
+              await blockStore.replace(bookId, model);
+              useModel(model.blocks);
+            }
+          } catch (err) {
+            console.warn('layout analysis failed', err);
+          } finally {
+            if (!cancelled) setAnalysis(null);
           }
         }
       } catch (err) {
@@ -545,6 +607,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       r.current.doc = null;
       r.current.zoom = null;
       r.current.texts.clear();
+      r.current.textSource = null;
+      r.current.blocks = [];
       delete window.__reader;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -559,13 +623,13 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
   // Load the text of the visible pages (for selection and highlights).
   useEffect(() => {
-    const doc = r.current.doc;
-    if (!doc || !pageCount) return;
+    const textSource = r.current.textSource;
+    if (!textSource || !pageCount) return;
     let alive = true;
     const pages = viewPages(start, layout, pageCount).filter((p): p is number => p !== null);
     for (const p of pages) {
       if (r.current.texts.has(p)) continue;
-      void doc.pageText(p).then((t) => {
+      void textSource.pageText(p).then((t) => {
         if (!alive) return;
         r.current.texts.set(p, t);
         // Keep only the texts of nearby pages.
@@ -1066,6 +1130,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       {panel === 'toc' && (
         <TocPanel
           toc={toc}
+          detected={tocDetected}
           bookmarks={bookmarks}
           currentPage={currentPages[0] ?? 0}
           onGo={(p) => {
@@ -1091,15 +1156,21 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           onExport={exportNotes}
         />
       )}
-      {panel === 'search' && r.current.doc && (
+      {panel === 'search' && r.current.textSource && (
         <SearchPanel
           pageCount={pageCount}
-          getText={(p) => r.current.doc!.pageString(p)}
+          getText={(p) => r.current.textSource!.pageString(p)}
           chapterOf={chapterOf}
           onPick={pickSearchHit}
           initialQuery={searchQuery}
           onQueryChange={setSearchQuery}
         />
+      )}
+
+      {analysis && (
+        <p className="analysis-pill" role="status" data-testid="analysis-status">
+          Analysing layout… {Math.round((100 * analysis.done) / Math.max(1, analysis.total))}%
+        </p>
       )}
 
       {toast && (

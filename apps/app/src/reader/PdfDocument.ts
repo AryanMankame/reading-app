@@ -30,7 +30,8 @@ export interface PdfInfo {
   authors: string[];
 }
 
-import { buildPageText, type PageText, type RawRun } from './pageText';
+import type { PageInput } from '../core-bridge/generated/PageInput';
+import { extractPage } from './extract';
 
 /**
  * Relative glyph widths of `str` in a font like the PDF's (PDF.js reports
@@ -70,10 +71,6 @@ export class PdfPasswordError extends Error {
 
 export class PdfDocument {
   private sizes = new Map<number, { width: number; height: number }>();
-  /** Recently used page texts with character boxes (bounded: boxes are large). */
-  private texts = new Map<number, Promise<PageText>>();
-  /** Plain page strings for search (small; kept for the whole book). */
-  private strings = new Map<number, string>();
   /** Whether the last render ran in the renderer worker (shown in the debug overlay). */
   lastRenderInWorker = false;
 
@@ -90,6 +87,8 @@ export class PdfDocument {
       data: new Uint8Array(data),
       // Fonts the PDF does not embed are drawn with the system's fonts.
       useSystemFonts: true,
+      // Keep font names (bold, italic, math fonts matter to the parser).
+      fontExtraProperties: true,
     });
     task.onPassword = () => {
       void task.destroy();
@@ -140,50 +139,12 @@ export class PdfDocument {
   }
 
   /**
-   * The page's text with a box per character (cached). Positions come from
-   * PDF.js text runs mapped through the page's viewport, so rotation and
-   * crop boxes are taken into account.
+   * Everything the parser (reader-core) needs about a page: text runs with
+   * fonts and glyph widths, and the boxes of images and drawings.
    */
-  pageText(index: number): Promise<PageText> {
-    let p = this.texts.get(index);
-    if (p) {
-      // Mark as recently used.
-      this.texts.delete(index);
-      this.texts.set(index, p);
-    } else {
-      p = (async () => {
-        const page = await this.doc.getPage(index + 1);
-        const vp = page.getViewport({ scale: 1 });
-        const content = await page.getTextContent();
-        const runs: RawRun[] = [];
-        for (const item of content.items) {
-          if (!('str' in item)) continue;
-          const tx = pdfjs.Util.transform(vp.transform, item.transform) as number[];
-          const family = content.styles[item.fontName]?.fontFamily ?? 'sans-serif';
-          runs.push({
-            str: item.str,
-            x: tx[4]!,
-            baseline: tx[5]!,
-            width: item.width,
-            height: Math.hypot(tx[2]!, tx[3]!),
-            hasEOL: item.hasEOL,
-            weights: glyphWeights(item.str, family),
-          });
-        }
-        const built = buildPageText(runs, vp.width, vp.height);
-        this.strings.set(index, built.text);
-        return built;
-      })();
-      p.catch(() => this.texts.delete(index));
-      this.texts.set(index, p);
-      while (this.texts.size > 24) this.texts.delete(this.texts.keys().next().value!);
-    }
-    return p;
-  }
-
-  /** Just the text of a page (for search). */
-  async pageString(index: number): Promise<string> {
-    return this.strings.get(index) ?? (await this.pageText(index)).text;
+  async pageInput(index: number): Promise<PageInput> {
+    const page = await this.doc.getPage(index + 1);
+    return extractPage(page, index, pdfjs, glyphWeights);
   }
 
   /** The PDF's own table of contents (its "outline"), with targets resolved to pages. */

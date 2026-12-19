@@ -1,8 +1,11 @@
 import type { CoreInfo } from './generated/CoreInfo';
 import type { Greeting } from './generated/Greeting';
 import type { QuoteMatch } from './generated/QuoteMatch';
+import type { DocumentModel } from './generated/DocumentModel';
+import type { PageInput } from './generated/PageInput';
+import type { PageLayout } from './generated/PageLayout';
 
-export type { CoreInfo, Greeting, QuoteMatch };
+export type { CoreInfo, DocumentModel, Greeting, PageInput, PageLayout, QuoteMatch };
 
 export interface QuoteQuery {
   text: string;
@@ -39,5 +42,12 @@ export interface CoreApi {
    * (reader-core/src/anchor.rs). null where it cannot be found.
    */
   findQuotes(queries: QuoteQuery[]): Promise<(QuoteMatch | null)[]>;
+  /** Lay out one page: reading order, blocks, text with character boxes (reader-core layout). */
+  layoutPage(input: PageInput): Promise<PageLayout>;
+  /** Parse a whole book page by page: start, add every page, finish. */
+  analysisStart(): Promise<number>;
+  analysisAddPage(id: number, input: PageInput): Promise<void>;
+  analysisFinish(id: number): Promise<DocumentModel>;
+  analysisCancel(id: number): Promise<void>;
   dispose(): void;
 }

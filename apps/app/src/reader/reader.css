@@ -461,3 +461,18 @@
   max-height: 6em;
   overflow: auto;
 }
+
+.analysis-pill {
+  position: absolute;
+  z-index: 9;
+  left: 12px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--overlay);
+  border: 1px solid var(--rule);
+  color: var(--muted);
+  pointer-events: none;
+}

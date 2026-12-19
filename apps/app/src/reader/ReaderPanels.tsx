@@ -6,6 +6,8 @@ import type { TocItem } from './PdfDocument';
 /** The PDF's table of contents and the book's bookmarks. */
 export function TocPanel(props: {
   toc: TocItem[];
+  /** The contents come from detected headings (the PDF has no outline). */
+  detected: boolean;
   bookmarks: Bookmark[];
   currentPage: number;
   onGo: (page: number) => void;
@@ -24,9 +26,12 @@ export function TocPanel(props: {
       </div>
       {tab === 'contents' ? (
         props.toc.length ? (
-          <TocList items={props.toc} current={props.currentPage} onPick={props.onGo} />
+          <>
+            {props.detected && <p className="muted small">This PDF has no table of contents; these are the headings found in its text.</p>}
+            <TocList items={props.toc} current={props.currentPage} onPick={props.onGo} />
+          </>
         ) : (
-          <p className="muted">This PDF has no table of contents. Headings detected from the text arrive with the parser.</p>
+          <p className="muted">This PDF has no table of contents, and no headings were found in its text (yet).</p>
         )
       ) : props.bookmarks.length ? (
         <ul className="bm-list">

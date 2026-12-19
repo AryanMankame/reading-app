@@ -7,7 +7,8 @@
  *      old position to choose between repeats (reader-core find_quote);
  *   3. fuzzy: an approximate match on the same page or a neighbouring one;
  *   4. otherwise the highlight is marked orphaned: kept, listed, not drawn.
- * (Block id + offsets becomes step 0 once the parser exists, M4.)
+ *   0. block: the block (by stable id) still holds the text at the stored
+ *      offsets inside it (first page piece; needs the parsed model).
  */
 import type { QuoteMatch, QuoteQuery } from '../core-bridge/CoreApi';
 import type { Highlight } from '../library/HighlightStore';
@@ -19,11 +20,15 @@ export interface ReanchorResult {
   stats: { ok: number; moved: number; orphaned: number };
 }
 
+/** Where each block is in its page's text (from the parsed model). */
+export type BlockIndex = ReadonlyMap<string, { page: number; start: number; end: number }>;
+
 export async function reanchor(
   highlights: readonly Highlight[],
   pageCount: number,
   getText: (page: number) => Promise<PageText>,
   findQuotes: (q: QuoteQuery[]) => Promise<(QuoteMatch | null)[]>,
+  blocks?: BlockIndex,
 ): Promise<ReanchorResult> {
   const changed: Highlight[] = [];
   const stats = { ok: 0, moved: 0, orphaned: 0 };
@@ -38,6 +43,18 @@ export async function reanchor(
       if (text.text.slice(piece.start, piece.end) === piece.exact) {
         pieces.push(piece);
         continue;
+      }
+      // Step 0: the block it was in, by stable id.
+      const b = k === 0 && sel.blockId && sel.blockStart !== null && sel.blockEnd !== null ? blocks?.get(sel.blockId) : undefined;
+      if (b && sel.blockStart !== null && sel.blockEnd !== null) {
+        const bt = b.page === piece.page ? text : await getText(b.page);
+        const s0 = b.start + sel.blockStart;
+        const e0 = b.start + sel.blockEnd;
+        if (bt.text.slice(s0, e0) === piece.exact) {
+          moved = true;
+          pieces.push({ page: b.page, start: s0, end: e0, exact: piece.exact, rects: rangeRects(bt, s0, e0) });
+          continue;
+        }
       }
       // Search the page itself first, then its neighbours.
       const candidates = [piece.page, piece.page + 1, piece.page - 1].filter((p) => p >= 0 && p < pageCount);

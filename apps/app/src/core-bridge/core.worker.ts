@@ -4,12 +4,15 @@
  * Running the core off the main thread keeps the UI (and later the page-curl
  * animation) smooth even while the core parses a 1,000-page book.
  */
-import init, { coreInfo, findQuote, hello, uuidV7 } from './wasm-pkg/reader_wasm.js';
+import init, { Analyzer, coreInfo, findQuote, hello, layoutPage, uuidV7 } from './wasm-pkg/reader_wasm.js';
 import { serveRpc } from '../lib/rpc';
 import type { CoreInfo } from './generated/CoreInfo';
 import type { Greeting } from './generated/Greeting';
 import type { QuoteMatch } from './generated/QuoteMatch';
 import type { QuoteQuery } from './CoreApi';
+import type { DocumentModel } from './generated/DocumentModel';
+import type { PageInput } from './generated/PageInput';
+import type { PageLayout } from './generated/PageLayout';
 
 /** JS string -> UTF-16 code units (what the Rust side indexes). */
 function utf16(s: string): Uint16Array {
@@ -20,6 +23,10 @@ function utf16(s: string): Uint16Array {
 
 /** reader-core needs 10 random bytes per UUID v7 (74 random bits). */
 const ID_RANDOM_BYTES = 10;
+
+// Book analyses in progress, by id (one per open book, normally).
+const analyses = new Map<number, Analyzer>();
+let nextAnalysis = 1;
 
 const handlers = {
   coreInfo: (): CoreInfo => JSON.parse(coreInfo()) as CoreInfo,
@@ -32,6 +39,30 @@ const handlers = {
       (q) =>
         JSON.parse(findQuote(utf16(q.text), utf16(q.quote), utf16(q.prefix), utf16(q.suffix), q.hint)) as QuoteMatch | null,
     ),
+  /** One page in reading order (blocks, text, character boxes). */
+  layoutPage: (input: PageInput): PageLayout => JSON.parse(layoutPage(JSON.stringify(input))) as PageLayout,
+  analysisStart: (): number => {
+    const id = nextAnalysis++;
+    analyses.set(id, new Analyzer());
+    return id;
+  },
+  analysisAddPage: (id: number, input: PageInput): void => {
+    const a = analyses.get(id);
+    if (!a) throw new Error('no such analysis');
+    a.addPage(JSON.stringify(input));
+  },
+  analysisFinish: (id: number): DocumentModel => {
+    const a = analyses.get(id);
+    if (!a) throw new Error('no such analysis');
+    const model = JSON.parse(a.finish()) as DocumentModel;
+    a.free();
+    analyses.delete(id);
+    return model;
+  },
+  analysisCancel: (id: number): void => {
+    analyses.get(id)?.free();
+    analyses.delete(id);
+  },
 };
 
 export type CoreWorkerHandlers = typeof handlers;
