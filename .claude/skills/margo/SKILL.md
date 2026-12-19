@@ -176,6 +176,12 @@ actions; fake data.
   port 4173 (outside CI) and then skips the build; stop stray preview
   servers first.
 - **Make new tests able to fail.** Run a new test against the old code once.
+- **Polish is not direction.** The first upgrade fixed craft in "preserve"
+  mode and the user still disliked the look. When the user dislikes how it
+  looks, stop polishing: ask what they dislike and show 2–3 *visual*
+  directions with real content (mockups), then build the chosen one.
+- **Ask what "full screen" means in pixels.** For a reader it meant both no
+  visible frame and bigger text; check the page fills the screen on a phone.
 
 ## Verification checklist before saying "done"
 

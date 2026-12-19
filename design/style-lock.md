@@ -1,79 +1,82 @@
-# Style lock — Reader
+# Style lock — Reader ("Gallery")
 
-Status: **superseded** — the user did not like this direction (2026-12-19).
-It describes the app as it is until a new direction is chosen and built;
-see design/directions/2026-12-19 and decisions.md.
+Status: **binding** since 2026-12-19. The user chose direction A "Gallery"
+from three mockups (design/directions/2026-12-19) after rejecting the
+earlier warm "paper and ink" look. Change only with the user's approval,
+in the same commit as the code.
 
 ## Direction
-Editorial "paper and ink": a quiet reading tool. Warm paper surfaces, dark
-ink, one restrained accent, serif for reading and titles, system sans for
-interface. Motion is reserved; the page curl is the signature.
+A light, crisp, modern reading tool. The interface is quiet cool white and
+grey; the **books bring the colour** (covers, the page itself). In the
+reader the **paper fills the screen**: no frame, no letterbox, controls
+float over it and get out of the way.
+
+What the user disliked and must not come back: beige and brown chrome,
+a plain or empty-feeling home screen, a page that sits small inside the
+screen.
 
 ## Color roles (`apps/app/src/app/app.css`)
 
 | Role | Light | Sepia | Dark | Use |
 |---|---|---|---|---|
-| `--bg` | #eee8dc | #e4d9c0 | #121110 | Page background |
-| `--surface` | #fbf8f2 | #f4ecd8 | #1d1b18 | Panels, cards, fields |
-| `--surface-2` | #f3ede2 | #ebe0c7 | #27241f | Hover, recessed tracks |
-| `--raised` | #ffffff | #fbf7ee | #3b362e | Selected segment thumb |
-| `--ink` | #29241e | #3a2d1e | #e8e0d2 | Text |
-| `--muted` | #6c6255 | #6a5a43 | #a3998a | Secondary text (≥4.5:1 on bg and surface-2) |
-| `--rule` | #dcd2c1 | #d3c4a3 | #36322b | Separators, card edges (structure only) |
-| `--rule-strong` | #968770 | #8e7d5f | #726a5c | Borders that identify a control (≥3:1) |
-| `--accent` | #8f3a2c | #8a4b25 | #e3907a | The one primary action; links; "on" state of the bookmark |
-| `--accent-ink` | #fff | #fff | #1b1a18 | Text on accent |
-| `--danger` / `--danger-ink` | #b23b2e / #fff | #a5402a / #fff | #ef7f71 / #1b1a18 | Destructive |
+| `--bg` | #f7f7f5 | #f3ede1 | #0f0f10 | App background (library) |
+| `--surface` | #ffffff | #faf6ee | #18181a | Cards, panels, fields |
+| `--surface-2` | #efefec | #ebe4d6 | #232326 | Tracks, wells, hover |
+| `--raised` | #ffffff | #fffdf8 | #2c2c30 | Selected segment thumb |
+| `--ink` | #0f0f10 | #2b261f | #ededef | Text |
+| `--muted` | #6b6b70 | #6e6558 | #9c9ca3 | Secondary text (≥ 4.6:1) |
+| `--rule` | #e6e6e2 | #e2d9c8 | #2a2a2e | Separators (structure only) |
+| `--rule-strong` | #8e8e93 | #968b78 | #6a6a70 | Borders that identify a control (≥ 3:1) |
+| `--accent` / `--accent-ink` | #3346ff / #fff | #3346ff / #fff | #8b98ff / #0f0f10 | Progress, focus, links, "on" states (cobalt) |
+| `--primary` / `--primary-ink` | #0f0f10 / #fff | #2b261f / #faf6ee | #ededef / #0f0f10 | The one primary action (ink pill) |
+| `--danger` / `--danger-ink` | #d12f2f / #fff | #b8322a / #fff | #ff7b72 / #0f0f10 | Destructive |
+| `--paper` | #ffffff | #f4ecd8 | #21201f-ish (#1b1b1d UI) | The reading surface = a page's colour in the theme |
 
-Rules: the accent **fills** only the primary action of a view. Selection
-state is a raised thumb, not a fill. Highlight colours are content: marker
-#ffe066 #a9e5a0 #a5d8ff #ffb3d9 #d0bfff (fills, swatches), ink #d9a400
-#2f9e44 #1c7ed6 #d6336c #7048e8 (lines); text on a marker is #1d1a16 in
-every theme.
+Rules: cobalt means progress and state, never a fill for big areas; the
+primary action is an ink pill; only one per view. The reader background is
+exactly the page colour after the theme filter (`LOOKS` in ReaderScreen:
+white, `vec3(0.957, 0.925, 0.847)`, `vec3(0.13, 0.126, 0.12)`), with no grain.
+Highlight colours stay content: marker #ffe066 #a9e5a0 #a5d8ff #ffb3d9
+#d0bfff, ink #d9a400 #2f9e44 #1c7ed6 #d6336c #7048e8.
 
 ## Type
-- Display and titles: 'Iowan Old Style', Charter, Georgia, serif — 600,
-  −0.01 to −0.015em tracking at ≥ 24px. Note quotes use it at 16px/1.5.
-- Interface: system sans, 15px/1.45 base.
-- Scale: 12 (pills) · 13 (meta, section labels, small links) · 14 (control
-  labels, help) · 15 (base) · 16 (quotes; every field on touch, so iOS does
-  not zoom) · 24 (empty-state heading) · clamp(28–36) (library title).
-- Section labels: sentence case, 13px, 600, `--muted`. No uppercase labels.
-- Changing numbers use `tabular-nums` (page field, counters).
-
-## Icons (`app/icons.tsx`)
-Drawn for the app: 24-unit grid, 1.6 stroke, round caps and joins,
-`currentColor`, 20px in bars, 18px in menus. Decorative (`aria-hidden`);
-the button carries the name. No emoji or Unicode glyphs as icons.
+- Geist Variable (interface and display) and Geist Mono Variable (page
+  numbers, counts), bundled via @fontsource-variable (OFL), so offline works.
+- Scale: 12.5–13 (meta, labels) · 14 (secondary) · 15 (base) · 16 (fields on
+  touch, quotes) · 17 (wordmark) · 22 (resume title) · clamp(36–46) library
+  title at 650, −0.04em. Display sizes ≥ 22px get −0.02 to −0.04em.
+- Sentence case everywhere; no uppercase labels.
+- Book page text is the PDF's own; note quotes use the serif stack at 16/1.5.
 
 ## Shape, depth, size
-- Radius: 8 fields, 9–10 controls, 12 segmented tracks, 14 panels and
-  popovers, 16 drop zone, 6 covers, 999 pills/chips.
-- Depth: shadows for things that float (panels, popovers, menus, covers);
-  borders for structure.
-- Targets: 40px on fine pointers, 44px on coarse pointers.
+- Pills (999px) for buttons, search, dock, page field; 10–11 for selects
+  and segmented tracks; 16–20 for cards, panels, popovers; 24 empty state;
+  5 covers.
+- Covers carry depth (hairline + soft long shadow, lift on hover); cards use
+  a hairline border; floating controls (dock, panels) use blur + shadow.
+- Targets: 40 on fine pointers, 44 on coarse.
 
 ## Components
-- **Segmented control**: recessed track (`--surface-2`, 1px `--rule`), raised
-  thumb for the chosen option (`--raised`, ink, 600, hairline + 1px shadow).
-- **Panel**: sheet under the top bar; right-aligned 400px from 640px wide,
-  full width below; light scrim behind closes it.
-- **Popover / menu**: anchored under its button, right-aligned; Escape or a
-  pointer outside closes (`app/useDismiss.ts`).
-- **Page field**: bordered numeric field + "of N"; Enter or leaving jumps,
-  Escape reverts.
+- **Library top bar**: mark (a page with its corner turning) + "Reader",
+  centred search (own row on phones), Display (Aa), Import PDF pill.
+- **Continue reading card**: cover, title, author, cobalt bar, mono
+  "Page n of N · p%", Resume (hidden on phones; the card links).
+- **Tabs**: All / Reading / Finished with counts; ink underline.
+- **Reader top bar**: back · centred title + chapter · Aa (settings).
+- **Dock**: floating pill at the bottom: contents, search, notes,
+  bookmark | page field "n / N".
+- **Progress**: hairline on the bottom edge while reading; a slider while
+  the controls show.
+- **Panels**: from the dock they rise above it (centred, 440 wide on wide
+  screens); settings drop from Aa (top right). Scrim behind; tap out closes.
+- **Trim margins**: on by default; one crop per book from parsed content.
 
 ## Motion
-- Tokens: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` (enter/exit),
-  `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` (on-screen movement);
-  `--dur-press` 120ms, `--dur-fast` 160ms, `--dur-panel` 220ms.
-- Enter with `@starting-style`: panels translateY(−6px) scale(0.98) from top
-  right; popovers translateY(−4px) scale(0.97); selection menu scale(0.96)
-  from the selection; dialogs scale(0.97); toasts translateY(8px).
-- Press: scale(0.97). Hover colour: 160ms ease, hover-capable pointers only.
-- Reduced motion: fades stay, movement and press scale go; the engine turns
-  Curl into Slide (docs/adr/0009).
-- Never animate keyboard-driven page turns beyond the engine's own turn.
+Tokens unchanged: `--ease-out` cubic-bezier(0.23, 1, 0.32, 1), `--ease-in-out`
+cubic-bezier(0.77, 0, 0.175, 1); 120 / 160 / 220ms. Bars fade and slide
+220ms; the controls hide 4 s after a book opens unless used; panels rise
+8px from the dock or drop 6px from Aa; covers lift 3px on hover; press
+scale 0.97. Reduced motion keeps fades only.
 
 ## Voice
-Plain, short, helpful; sentence case; typographic punctuation (… “ ” – —).
+Plain, short, sentence case, typographic punctuation (… “ ” – —).
