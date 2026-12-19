@@ -105,10 +105,21 @@ export function SettingsPanel(props: { settings: Settings; set: <K extends keyof
           </button>
         ))}
       </div>
-      <p className="muted small">
-        Select text by dragging with a mouse or pressing and holding on a touch screen. Pinch or double-tap to zoom.
-        Keys: arrows, Page Up/Down, G (go to page), Ctrl/⌘+F (search).
-      </p>
+      <details className="shortcuts">
+        <summary>Gestures and keys</summary>
+        <dl>
+          <dt>Turn pages</dt>
+          <dd>Tap or swipe at the edges; ← →, Page Up / Page Down, Space</dd>
+          <dt>Select text</dt>
+          <dd>Drag with a mouse, or press and hold on a touch screen</dd>
+          <dt>Zoom</dt>
+          <dd>Pinch, double-tap, or Ctrl + scroll</dd>
+          <dt>Go to page</dt>
+          <dd>G, then type the number</dd>
+          <dt>Search</dt>
+          <dd>Ctrl / ⌘ + F</dd>
+        </dl>
+      </details>
     </aside>
   );
 }

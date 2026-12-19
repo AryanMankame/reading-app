@@ -9,6 +9,18 @@ export interface SearchHit {
 }
 
 const SNIPPET = 48;
+
+/**
+ * Blank out ranges of a page's text (running headers, footers, page numbers)
+ * so search skips them and snippets don't show them. The length stays the
+ * same, so offsets still point into the real page text.
+ */
+export function maskRanges(text: string, ranges: ReadonlyArray<readonly [number, number]>): string {
+  if (!ranges.length) return text;
+  const chars = text.split('');
+  for (const [s, e] of ranges) for (let i = Math.max(0, s); i < Math.min(e, chars.length); i++) chars[i] = ' ';
+  return chars.join('');
+}
 export const MAX_HITS = 300;
 
 /** Case-insensitive; line breaks count as spaces. Offsets are into the page text. */

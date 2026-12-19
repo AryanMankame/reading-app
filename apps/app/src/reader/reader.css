@@ -134,39 +134,87 @@
     min-height: 44px;
   }
 }
+/* Panels: one sheet pattern. Under the top bar, on the right (where their
+   buttons are) on wide screens, full width on phones. The scrim behind them
+   catches the tap that closes them. */
+.panel-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  background: rgb(20 14 8 / 0.14);
+}
+[data-theme='dark'] .panel-scrim {
+  background: rgb(0 0 0 / 0.4);
+}
 .panel {
   position: absolute;
   z-index: 20;
-  top: calc(58px + env(safe-area-inset-top));
-  max-height: calc(100% - 140px);
+  top: calc(60px + env(safe-area-inset-top));
+  right: 8px;
+  left: 8px;
+  max-height: calc(100% - 140px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow: auto;
-  padding: 12px;
+  overscroll-behavior: contain;
+  padding: 16px;
   background: var(--surface);
   border: 1px solid var(--rule);
   border-radius: 14px;
-  box-shadow: 0 16px 40px -18px var(--shadow);
+  box-shadow: 0 18px 44px -18px var(--shadow);
 }
+@media (min-width: 640px) {
+  .panel {
+    left: auto;
+    width: 400px;
+  }
+}
+/* Section labels inside panels: sentence case, quiet. */
 .panel h2 {
-  margin: 12px 0 6px;
+  margin: 20px 0 8px;
   font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 600;
   color: var(--muted);
 }
 .panel h2:first-child {
   margin-top: 0;
 }
-.panel.toc {
-  left: 8px;
-  width: min(380px, calc(100% - 16px));
+.panel .panel-title {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
 }
-.panel.settings {
-  right: 8px;
-  width: min(340px, calc(100% - 16px));
+.shortcuts {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+.shortcuts summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+.shortcuts dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 8px 0 0;
+}
+.shortcuts dt {
+  font-weight: 600;
+}
+.shortcuts dd {
+  margin: 0;
+  color: var(--muted);
 }
 .tabs {
+  display: flex;
   width: 100%;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 .tabs button {
   flex: 1;
@@ -351,19 +399,11 @@
   }
 }
 /* --- notes panel --------------------------------------------------------- */
-.panel.notes,
-.panel.search {
-  right: 8px;
-  width: min(420px, calc(100% - 16px));
-}
 .notes-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-}
-.notes-head h2 {
-  margin: 0;
 }
 .small-btn {
   min-height: 32px;

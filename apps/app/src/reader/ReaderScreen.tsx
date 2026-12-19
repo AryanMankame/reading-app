@@ -26,7 +26,7 @@ import { PdfDocument, type TocItem } from './PdfDocument';
 import { PdfPageSource } from './PdfPageSource';
 import { SettingsPanel, TocPanel } from './ReaderPanels';
 import { reanchor, type BlockIndex } from './reanchor';
-import type { SearchHit } from './search';
+import { maskRanges, type SearchHit } from './search';
 import { SearchPanel } from './SearchPanel';
 import { buildSelectors, isEmpty, ordered, type TextPos, type TextRange } from './selection';
 import { autoLayout, nextViewStart, previousViewStart, viewLabel, viewPages, viewStart, type ReaderLayout } from './views';
@@ -95,6 +95,33 @@ function decorationsFor(highlights: readonly Highlight[], page: number): Decorat
 
 const pagesOf = (h: Highlight) => h.selectors.pieces.map((p) => p.page);
 
+/**
+ * Per page, the text ranges not covered by any parsed block (the model
+ * leaves out running headers, footers and page numbers). A page with no
+ * blocks is wholly outside. The last range runs to the end of the page.
+ */
+function outsideBlocks(blocks: readonly Block[], pageCount: number): Map<number, Array<[number, number]>> {
+  const byPage = new Map<number, Array<[number, number]>>();
+  for (const b of blocks) {
+    const list = byPage.get(b.page) ?? [];
+    list.push([b.start, b.end]);
+    byPage.set(b.page, list);
+  }
+  const out = new Map<number, Array<[number, number]>>();
+  for (let p = 0; p < pageCount; p++) {
+    const keep = (byPage.get(p) ?? []).sort((a, b) => a[0] - b[0]);
+    const gaps: Array<[number, number]> = [];
+    let at = 0;
+    for (const [s, e] of keep) {
+      if (s > at) gaps.push([at, s]);
+      at = Math.max(at, e);
+    }
+    gaps.push([at, Number.MAX_SAFE_INTEGER]);
+    out.set(p, gaps);
+  }
+  return out;
+}
+
 export function ReaderScreen({ bookId }: { bookId: string }) {
   const settings = useSettings();
   const theme = useResolvedTheme();
@@ -141,6 +168,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     textSource: null as PageTextSource | null,
     blocks: [] as Block[],
     blockIndex: new Map() as Map<string, { page: number; start: number; end: number }>,
+    /** Text ranges outside the parsed body blocks, per page: running headers,
+     *  footers and page numbers, which search leaves out. */
+    furniture: new Map() as Map<number, Array<[number, number]>>,
     selection: null as TextRange | null,
   });
 
@@ -539,6 +569,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         const useModel = (blocks: Block[]) => {
           r.current.blocks = blocks;
           r.current.blockIndex = new Map(blocks.map((x) => [x.id, { page: x.page, start: x.start, end: x.end }]));
+          r.current.furniture = outsideBlocks(blocks, doc.pageCount);
           if (!outline.length) {
             setToc(tocFromHeadings(blocks.filter((x) => x.kind === 'heading')));
             setTocDetected(true);
@@ -609,6 +640,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       r.current.texts.clear();
       r.current.textSource = null;
       r.current.blocks = [];
+      r.current.furniture = new Map();
       delete window.__reader;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -705,7 +737,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
     const onDown = (e: PointerEvent) => {
       // Controls keep their own clicks; only the page area takes gestures.
-      if ((e.target as HTMLElement).closest('.chrome, .panel, dialog, button, a, input, textarea, .ann-menu, .sel-handle')) return;
+      if ((e.target as HTMLElement).closest('.chrome, .panel, .panel-scrim, dialog, button, a, input, textarea, .ann-menu, .sel-handle')) return;
       const p = local(e);
       const zoom = r.current.zoom;
 
@@ -1139,6 +1171,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         </button>
       )}
 
+      {/* A tap outside an open panel closes it (and does not turn the page). */}
+      {panel && <div className="panel-scrim" aria-hidden="true" onPointerDown={() => setPanel(null)} />}
+
       {panel === 'toc' && (
         <TocPanel
           toc={toc}
@@ -1171,7 +1206,11 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       {panel === 'search' && r.current.textSource && (
         <SearchPanel
           pageCount={pageCount}
-          getText={(p) => r.current.textSource!.pageString(p)}
+          getText={async (p) => {
+            const text = await r.current.textSource!.pageString(p);
+            const out = r.current.furniture.get(p);
+            return out ? maskRanges(text, out.map(([s, e]) => [s, Math.min(e, text.length)] as const)) : text;
+          }}
           chapterOf={chapterOf}
           onPick={pickSearchHit}
           initialQuery={searchQuery}

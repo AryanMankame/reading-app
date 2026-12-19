@@ -133,6 +133,30 @@ test('search in the book and jump to a result', async ({ page }) => {
   await expect(page.locator('.flash-rect').first()).toBeVisible();
 });
 
+test('once the book is analysed, search leaves out running headers', async ({ page }) => {
+  await openSample(page);
+  await page.waitForFunction(() => (window.__reader?.blocks() ?? 0) > 0);
+  await page.getByRole('button', { name: 'Search in this book' }).click();
+  await page.getByTestId('search-input').fill('two-column');
+  await expect(page.getByTestId('search-status')).toHaveText(/\d+ results?/);
+  // The header "A Short Field Guide to Reading Technical Books • Two-Column
+  // Papers" is on every page of chapter 5; it is neither a hit nor in a snippet.
+  for (const text of await page.getByTestId('search-hit').allTextContents()) {
+    expect(text).not.toContain('Field Guide to Reading');
+  }
+});
+
+test('a tap outside a panel closes it without turning the page', async ({ page }) => {
+  await openSample(page);
+  await page.getByRole('button', { name: 'Contents and bookmarks' }).click();
+  await expect(page.getByRole('complementary', { name: 'Contents and bookmarks' })).toBeVisible();
+  const box = (await page.locator('.reader').boundingBox())!;
+  // The right edge, below the panel: without the panel this turns the page.
+  await page.mouse.click(box.x + box.width - 20, box.y + box.height * 0.8);
+  await expect(page.getByRole('complementary', { name: 'Contents and bookmarks' })).toBeHidden();
+  await expect(page.getByTestId('goto-input')).toHaveValue('1');
+});
+
 test.describe('on a touch screen', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

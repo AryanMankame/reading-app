@@ -30,7 +30,7 @@ export function NotesPanel(props: {
   return (
     <aside className="panel notes" aria-label="Notes and highlights" data-testid="notes-panel">
       <div className="notes-head">
-        <h2>Notes &amp; highlights ({props.highlights.length})</h2>
+        <h2 className="panel-title">Notes and highlights ({props.highlights.length})</h2>
         <button type="button" className="btn small-btn" onClick={props.onExport} disabled={!props.highlights.length}>
           Export
         </button>

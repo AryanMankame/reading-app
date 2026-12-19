@@ -4,7 +4,7 @@ import type { Highlight } from '../library/HighlightStore';
 import { exportMarkdown, slug } from './exportMarkdown';
 import { buildPageText, type PageText } from './pageText';
 import { reanchor } from './reanchor';
-import { findInPage, searchBook } from './search';
+import { findInPage, maskRanges, searchBook } from './search';
 import { buildSelectors, ordered } from './selection';
 
 function page(lines: string[]): PageText {
@@ -129,5 +129,25 @@ describe('Markdown export', () => {
     expect(md).toContain('## Two');
     expect(md).toContain('p. 6 · pink · struck through');
     expect(slug('A Short Field Guide: Reading!')).toBe('a-short-field-guide-reading');
+  });
+});
+
+describe('search skips running headers and footers', () => {
+  const page = 'Field Guide • Chapter 5\nTwo columns of text here.\n29';
+  const header: [number, number] = [0, 23];
+  const footer: [number, number] = [page.length - 2, page.length];
+
+  it('keeps the length, so offsets still point into the page text', () => {
+    const masked = maskRanges(page, [header, footer]);
+    expect(masked).toHaveLength(page.length);
+    expect(masked.slice(24, 35)).toBe('Two columns');
+  });
+
+  it('finds body text but not the header, and snippets leave the header out', () => {
+    const masked = maskRanges(page, [header, footer]);
+    expect(findInPage(0, masked, 'chapter')).toEqual([]);
+    const [hit] = findInPage(0, masked, 'columns');
+    expect(hit!.start).toBe(page.indexOf('columns'));
+    expect(hit!.snippet[0]).toBe('Two ');
   });
 });
