@@ -371,26 +371,36 @@
 }
 .notes-filter {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
-  margin: 10px 0;
+  margin: 12px 0;
 }
 .notes-filter button {
-  min-height: 28px;
+  min-height: 32px;
   border-radius: 999px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--rule-strong);
   background: var(--surface);
-  padding: 2px 10px;
+  padding: 2px 12px;
   cursor: pointer;
 }
+/* Same swatches as the selection menu. */
 .notes-filter .chip {
-  width: 28px;
+  width: 32px;
   padding: 0;
-  border: 2px solid transparent;
+  border: 2px solid rgb(0 0 0 / 0.12);
 }
 .notes-filter button[aria-pressed='true'] {
   outline: 2px solid var(--ink);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .notes-filter button {
+    min-height: 36px;
+  }
+  .notes-filter .chip {
+    width: 36px;
+  }
 }
 .notes-group h3 {
   margin: 14px 0 6px;
@@ -405,12 +415,11 @@
   gap: 8px;
 }
 .note-item {
-  border-left: 4px solid;
-  padding: 4px 0 4px 10px;
+  padding: 2px 0;
 }
 .note-quote {
   display: grid;
-  gap: 2px;
+  gap: 4px;
   width: 100%;
   text-align: left;
   border: 0;
@@ -419,17 +428,28 @@
   cursor: pointer;
 }
 .note-quote .q {
-  font-family: Georgia, serif;
+  font-family: 'Iowan Old Style', Charter, Georgia, serif;
+  font-size: 1rem;
+  line-height: 1.5;
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.note-quote .q.strike {
-  text-decoration: line-through;
+/* Highlighter look: marker colour behind dark text, in every theme. */
+.note-quote .mark.highlight {
+  color: #1d1a16;
+  padding: 0.05em 0.15em;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
-.note-quote .q.underline {
-  text-decoration: underline;
+.note-quote .mark.underline {
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+.note-quote .mark.strike {
+  text-decoration: line-through 2px;
 }
 .note-text {
   margin: 4px 0 0;
@@ -449,10 +469,10 @@
 /* --- search -------------------------------------------------------------- */
 .search-input {
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: 6px 12px;
   border-radius: 10px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--rule-strong);
   background: var(--bg);
 }
 .search-results {
@@ -486,7 +506,7 @@
   min-width: min(360px, 80vw);
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--rule-strong);
   background: var(--bg);
   font: inherit;
   resize: vertical;

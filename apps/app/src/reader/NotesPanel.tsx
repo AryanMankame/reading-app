@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Highlight, HighlightColor } from '../library/HighlightStore';
 import { COLORS } from '../library/HighlightStore';
-import { INK } from './annotationPaint';
+import { INK, MARKER } from './annotationPaint';
 import { cleanText } from './pageText';
 
 const STYLE_NAME = { highlight: 'Highlight', underline: 'Underline', strike: 'Strike-through' } as const;
@@ -46,7 +46,7 @@ export function NotesPanel(props: {
             className="chip"
             aria-label={`Only ${c}`}
             aria-pressed={filter === c}
-            style={{ background: INK[c] }}
+            style={{ background: MARKER[c] }}
             onClick={() => setFilter(filter === c ? 'all' : c)}
           />
         ))}
@@ -61,9 +61,17 @@ export function NotesPanel(props: {
           <h3>{g.chapter}</h3>
           <ul>
             {g.items.map((h) => (
-              <li key={h.id} className="note-item" style={{ borderLeftColor: INK[h.color] }} data-testid="note-item">
+              <li key={h.id} className="note-item" data-testid="note-item">
                 <button type="button" className="note-quote" onClick={() => props.onGo(h)}>
-                  <span className={`q ${h.style}`}>{cleanText(h.selectors.quote)}</span>
+                  {/* The quote looks the way it is marked on the page. */}
+                  <span className="q">
+                    <span
+                      className={`mark ${h.style}`}
+                      style={h.style === 'highlight' ? { background: MARKER[h.color] } : { textDecorationColor: INK[h.color] }}
+                    >
+                      {cleanText(h.selectors.quote)}
+                    </span>
+                  </span>
                   <span className="muted small">
                     p. {h.page + 1}
                     {h.style !== 'highlight' && ` · ${STYLE_NAME[h.style]}`}

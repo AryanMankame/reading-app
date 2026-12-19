@@ -18,10 +18,10 @@ export function TocPanel(props: {
   return (
     <aside className="panel toc" aria-label="Contents and bookmarks">
       <div className="seg tabs" role="tablist">
-        <button type="button" role="tab" aria-pressed={tab === 'contents'} aria-selected={tab === 'contents'} onClick={() => setTab('contents')}>
+        <button type="button" role="tab" aria-selected={tab === 'contents'} onClick={() => setTab('contents')}>
           Contents
         </button>
-        <button type="button" role="tab" aria-pressed={tab === 'bookmarks'} aria-selected={tab === 'bookmarks'} onClick={() => setTab('bookmarks')}>
+        <button type="button" role="tab" aria-selected={tab === 'bookmarks'} onClick={() => setTab('bookmarks')}>
           Bookmarks ({props.bookmarks.length})
         </button>
       </div>
