@@ -107,6 +107,15 @@ export function SettingsPanel(props: { settings: Settings; set: <K extends keyof
           Your device asks for reduced motion, so pages slide instead of curling.
         </p>
       )}
+      <h2>Margins</h2>
+      <div className="seg" role="group" aria-label="Margins">
+        <button type="button" aria-pressed={settings.trimMargins} onClick={() => set('trimMargins', true)}>
+          Trimmed
+        </button>
+        <button type="button" aria-pressed={!settings.trimMargins} onClick={() => set('trimMargins', false)}>
+          Full page
+        </button>
+      </div>
       <h2>Pages</h2>
       <div className="seg" role="group" aria-label="Pages on screen">
         {(

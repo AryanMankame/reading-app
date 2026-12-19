@@ -76,6 +76,7 @@ export function PageField(props: {
         value={shown}
         // Wide enough for the longest page number, so the bar does not jump.
         style={{ width: `${Math.max(String(pageCount).length, shown.length) + 1.6}ch` }}
+        className="mono"
         aria-label={`Page number, 1 to ${pageCount}`}
         data-testid="goto-input"
         onPointerDown={() => {
@@ -100,7 +101,7 @@ export function PageField(props: {
         }}
         onBlur={commit}
       />
-      <span className="page-total">of {pageCount}</span>
+      <span className="page-total mono">/ {pageCount}</span>
     </form>
   );
 }

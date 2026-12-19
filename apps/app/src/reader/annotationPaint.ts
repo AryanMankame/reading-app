@@ -8,6 +8,7 @@
 import type { HighlightColor } from '../core-bridge/generated/HighlightColor';
 import type { HighlightStyle } from '../core-bridge/generated/HighlightStyle';
 import type { PageRect } from '../core-bridge/generated/PageRect';
+import { FULL_PAGE, type Crop } from './crop';
 
 export interface Decoration {
   style: HighlightStyle;
@@ -70,13 +71,20 @@ export function paintDecorations(
 }
 
 /** A copy of `bitmap` with the decorations painted on it. */
-export async function decorateBitmap(bitmap: ImageBitmap, decorations: readonly Decoration[]): Promise<ImageBitmap> {
+export async function decorateBitmap(
+  bitmap: ImageBitmap,
+  decorations: readonly Decoration[],
+  crop: Crop = FULL_PAGE,
+): Promise<ImageBitmap> {
   const canvas = document.createElement('canvas');
   canvas.width = bitmap.width;
   canvas.height = bitmap.height;
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(bitmap, 0, 0);
-  paintDecorations(ctx, decorations, bitmap.width, bitmap.height);
+  // The bitmap may be a cropped region: paint in full-page coordinates.
+  const pageW = bitmap.width / crop.w;
+  const pageH = bitmap.height / crop.h;
+  paintDecorations(ctx, decorations, pageW, pageH, crop.x * pageW, crop.y * pageH);
   const out = await createImageBitmap(canvas);
   canvas.width = 0;
   canvas.height = 0;

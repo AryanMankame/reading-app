@@ -15,6 +15,8 @@ export interface Settings {
   libraryView: 'grid' | 'list';
   librarySort: 'lastOpened' | 'title' | 'added';
   libraryFilter: 'all' | 'pdf' | 'epub';
+  /** Show only the part of the page with content, so the text is bigger. */
+  trimMargins: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -24,6 +26,7 @@ const DEFAULTS: Settings = {
   libraryView: 'grid',
   librarySort: 'lastOpened',
   libraryFilter: 'all',
+  trimMargins: true,
 };
 
 const KEY = 'settings';

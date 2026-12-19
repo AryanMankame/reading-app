@@ -11,6 +11,7 @@
  *   re-renders the PDF.
  */
 import { decorateBitmap, type Decoration } from './annotationPaint';
+import { FULL_PAGE, type Crop } from './crop';
 import type { PdfDocument } from './PdfDocument';
 
 export class PdfPageSource {
@@ -21,6 +22,7 @@ export class PdfPageSource {
   private wanted: number[] = [];
   private inFlight: { index: number; controller: AbortController } | null = null;
   private target = { cssWidth: 0, pixelRatio: 1 };
+  private crop: Crop = FULL_PAGE;
   private paused = false;
   private disposed = false;
   /** Called whenever a page finishes rendering. */
@@ -37,6 +39,19 @@ export class PdfPageSource {
     const w = Math.round(cssWidth);
     if (w === this.target.cssWidth && pixelRatio === this.target.pixelRatio) return;
     this.target = { cssWidth: w, pixelRatio };
+    this.inFlight?.controller.abort();
+    for (const b of this.ready.values()) b.close();
+    for (const b of this.decorated.values()) b.close();
+    this.ready.clear();
+    this.decorated.clear();
+    this.pump();
+  }
+
+  /** Show only this region of every page (trim margins). Changing it drops the cache. */
+  setCrop(crop: Crop): void {
+    const c = this.crop;
+    if (c.x === crop.x && c.y === crop.y && c.w === crop.w && c.h === crop.h) return;
+    this.crop = crop;
     this.inFlight?.controller.abort();
     for (const b of this.ready.values()) b.close();
     for (const b of this.decorated.values()) b.close();
@@ -63,7 +78,7 @@ export class PdfPageSource {
     this.decorateVersion.set(index, version);
     const decorations = this.decorator?.(index) ?? [];
     let out: ImageBitmap | null = null;
-    if (decorations.length) out = await decorateBitmap(raw, decorations);
+    if (decorations.length) out = await decorateBitmap(raw, decorations, this.crop);
     // A newer repaint (or eviction) may have happened meanwhile.
     if (this.decorateVersion.get(index) !== version || this.ready.get(index) !== raw) {
       out?.close();
@@ -134,14 +149,16 @@ export class PdfPageSource {
     this.inFlight = { index, controller };
     const t0 = performance.now();
     const { cssWidth, pixelRatio } = this.target;
+    const crop = this.crop;
     this.doc
-      .renderPage(index, cssWidth, pixelRatio, controller.signal)
+      .renderPage(index, cssWidth, pixelRatio, controller.signal, this.crop)
       .then((bitmap) => {
         const stillWanted =
           !this.disposed &&
           this.wanted.includes(index) &&
           cssWidth === this.target.cssWidth &&
-          pixelRatio === this.target.pixelRatio;
+          pixelRatio === this.target.pixelRatio &&
+          crop === this.crop;
         if (!stillWanted) {
           bitmap.close();
           return;

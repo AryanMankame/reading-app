@@ -1,6 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
+/** Show the reader's controls if they are hidden (they hide a few seconds after a book opens). */
+async function showTools(page: Page) {
+  if ((await page.locator('.reader.show-chrome').count()) > 0) return;
+  const box = (await page.getByTestId('reader-host').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('.reader.show-chrome')).toHaveCount(1);
+}
+
 const SAMPLE = fileURLToPath(new URL('../public/samples/field-guide.pdf', import.meta.url));
 const TITLE = 'A Short Field Guide to Reading Technical Books';
 
@@ -20,20 +28,15 @@ async function importSample(page: Page) {
 
 async function openBook(page: Page) {
   await page.getByTestId('book-title').click();
-  await page.waitForFunction(() => !!window.__reader?.engine.currentPages.next?.[0]);
+  // Also wait for the background analysis: it trims the margins, which lays
+  // the pages out again (and leaves zoom).
+  await page.waitForFunction(
+    () => (window.__reader?.blocks() ?? 0) > 0 && !!window.__reader?.engine.currentPages.next?.[0] && !!window.__reader?.engine.currentPages.current?.[0],
+  );
 }
 
 /** The page number field in the bottom bar. */
 const pageField = (page: Page) => page.getByTestId('goto-input');
-
-/** Tap the middle of the page to show or hide the controls. */
-async function showChrome(page: Page) {
-  const header = page.locator('.chrome.top');
-  if (await header.evaluate((el) => getComputedStyle(el).opacity === '1')) return;
-  const box = (await page.getByTestId('reader-host').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(header).toHaveCSS('opacity', '1');
-}
 
 async function tapEdge(page: Page, side: 'left' | 'right') {
   const box = (await page.getByTestId('reader-host').boundingBox())!;
@@ -64,16 +67,18 @@ test('go to page, contents, bookmarks, and the position survive a reload', async
   await importSample(page);
   await openBook(page);
 
-  await showChrome(page);
+  await showTools(page);
   await pageField(page).fill('20');
   await pageField(page).press('Enter');
   await expect(pageField(page)).toHaveValue('20');
   await expect(pageField(page)).not.toBeFocused();
 
   // Escape keeps the page; a number past the end goes to the last page.
+  await showTools(page);
   await pageField(page).fill('7');
   await pageField(page).press('Escape');
   await expect(pageField(page)).toHaveValue('20');
+  await showTools(page);
   await pageField(page).fill('999');
   await pageField(page).press('Enter');
   await expect(pageField(page)).toHaveValue('40');
@@ -85,11 +90,13 @@ test('go to page, contents, bookmarks, and the position survive a reload', async
   await page.keyboard.press('Enter');
   await expect(pageField(page)).toHaveValue('20');
 
+  await showTools(page);
   await page.getByRole('button', { name: 'Contents and bookmarks' }).click();
   await page.getByRole('button', { name: /Two-Column Papers/ }).click();
   await expect(pageField(page)).toHaveValue('28');
   await expect(page.getByTestId('chapter-label')).toHaveText('5. Two-Column Papers');
 
+  await showTools(page);
   await page.getByTestId('bookmark-toggle').click();
   await expect(page.getByTestId('bookmark-toggle')).toHaveAttribute('aria-pressed', 'true');
 
@@ -98,8 +105,9 @@ test('go to page, contents, bookmarks, and the position survive a reload', async
   await page.reload();
   await page.waitForFunction(() => !!window.__reader?.engine.currentPages.current[0]);
   await expect(pageField(page)).toHaveValue('28');
-  await showChrome(page);
+  await showTools(page);
   await expect(page.getByTestId('bookmark-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await showTools(page);
   await page.getByRole('button', { name: 'Contents and bookmarks' }).click();
   await page.getByRole('tab', { name: /Bookmarks \(1\)/ }).click();
   await expect(page.locator('.bm-list')).toContainText('p. 28');
@@ -117,6 +125,24 @@ test('wide screens show two pages and turn them as a spread', async ({ page }) =
   await expect(pageField(page)).toHaveValue('1–2');
 });
 
+test('margins are trimmed so the text is bigger; Full page shows the whole page', async ({ page }) => {
+  await importSample(page);
+  await openBook(page);
+  const width = async () => {
+    const at = await page.evaluate(() => window.__reader!.locate('A technical book rewards'));
+    return at ? at.x1 - at.x0 : 0;
+  };
+  const trimmed = await width();
+  expect(trimmed).toBeGreaterThan(0);
+  await showTools(page);
+  await page.getByRole('button', { name: 'Reading settings' }).click();
+  await page.getByRole('button', { name: 'Full page', exact: true }).click();
+  await expect.poll(width).toBeLessThan(trimmed * 0.9);
+  // The page itself still carries the text where the reader says it is.
+  await page.getByRole('button', { name: 'Trimmed', exact: true }).click();
+  await expect.poll(width).toBeGreaterThan(trimmed * 0.99);
+});
+
 test('dark theme darkens the page', async ({ page }) => {
   await importSample(page);
   await openBook(page);
@@ -124,7 +150,7 @@ test('dark theme darkens the page', async ({ page }) => {
   const probe = { x: box.width / 2, y: box.height * 0.88 }; // page margin, below the text
   const read = () => page.evaluate((p) => window.__reader!.engine.debugReadPixels([p])![0]!, probe);
   expect((await read())[0]).toBeGreaterThan(200);
-  await showChrome(page);
+  await showTools(page);
   await page.getByRole('button', { name: 'Reading settings' }).click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await expect.poll(async () => (await read())[0]).toBeLessThan(60);
@@ -137,7 +163,7 @@ test.describe('with reduced motion', () => {
     await importSample(page);
     await openBook(page);
     expect(await page.evaluate(() => window.__reader!.engine.effectiveMode())).toBe('slide');
-    await showChrome(page);
+    await showTools(page);
     await page.getByRole('button', { name: 'Reading settings' }).click();
     await expect(page.getByTestId('reduced-motion-note')).toBeVisible();
   });
@@ -157,9 +183,10 @@ test('double-tap zooms in, Done zooms out', async ({ page }) => {
 test('delete asks first; importing the file again restores its bookmarks', async ({ page }) => {
   await importSample(page);
   await openBook(page);
-  await showChrome(page);
+  await showTools(page);
   await page.getByTestId('bookmark-toggle').click();
   await expect(page.getByTestId('bookmark-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await showTools(page);
   await page.getByRole('link', { name: 'Back to the library' }).click();
 
   await page.getByRole('button', { name: `More for ${TITLE}` }).click();
@@ -170,7 +197,7 @@ test('delete asks first; importing the file again restores its bookmarks', async
   await page.getByTestId('import-input').setInputFiles(SAMPLE);
   await expect(page.getByTestId('toast').last()).toContainText('Restored');
   await openBook(page);
-  await showChrome(page);
+  await showTools(page);
   await expect(page.getByTestId('bookmark-toggle')).toHaveAttribute('aria-pressed', 'true');
 });
 

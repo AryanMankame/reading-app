@@ -2,6 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+/** Show the reader's controls if they are hidden (they hide a few seconds after a book opens). */
+async function showTools(page: Page) {
+  if ((await page.locator('.reader.show-chrome').count()) > 0) return;
+  const box = (await page.getByTestId('reader-host').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('.reader.show-chrome')).toHaveCount(1);
+}
+
 const SAMPLE = fileURLToPath(new URL('../public/samples/field-guide.pdf', import.meta.url));
 
 test.use({ viewport: { width: 900, height: 900 } });
@@ -10,7 +18,9 @@ async function openSample(page: Page) {
   await page.goto('/');
   await page.getByTestId('import-input').setInputFiles(SAMPLE);
   await page.getByTestId('book-title').click();
-  await page.waitForFunction(() => !!window.__reader?.engine.currentPages.current[0]);
+  // Wait for the background analysis too: it trims the margins, which lays
+  // the page out again (and would clear a selection made before it).
+  await page.waitForFunction(() => (window.__reader?.blocks() ?? 0) > 0 && !!window.__reader?.engine.currentPages.current[0]);
 }
 
 /** Drag-select a phrase on the visible page with the mouse. */
@@ -50,6 +60,7 @@ test('highlight a phrase: it is painted on the page and listed in the notes', as
     .poll(async () => (await colorsAlong(page, at)).filter(([r, g, b]) => r > 200 && g > 180 && b < 160).length)
     .toBeGreaterThan(6);
 
+  await showTools(page);
   await page.getByRole('button', { name: 'Notes and highlights' }).click();
   await expect(notes(page)).toHaveCount(1);
   await expect(notes(page).first()).toContainText('clearest statement of a result');
@@ -67,7 +78,10 @@ test('underline, strike-through and a note survive a reload', async ({ page }) =
   await page.getByRole('button', { name: 'Save' }).click();
 
   await page.reload();
-  await page.waitForFunction(() => !!window.__reader?.engine.currentPages.current[0]);
+  // Wait for the background analysis too: it trims the margins, which lays
+  // the page out again (and would clear a selection made before it).
+  await page.waitForFunction(() => (window.__reader?.blocks() ?? 0) > 0 && !!window.__reader?.engine.currentPages.current[0]);
+  await showTools(page);
   await page.getByRole('button', { name: 'Notes and highlights' }).click();
   await expect(notes(page)).toHaveCount(3);
   await expect(page.getByTestId('notes-panel')).toContainText('Underline');
@@ -83,13 +97,16 @@ test('tap a highlight to recolour or delete it', async ({ page }) => {
   await page.mouse.click(box.x + (at.x0 + at.x1) / 2, box.y + at.y0);
   await expect(page.getByRole('toolbar', { name: 'Edit highlight' })).toBeVisible();
   await page.getByRole('button', { name: 'Colour purple' }).click();
+  await showTools(page);
   await page.getByRole('button', { name: 'Notes and highlights' }).click();
   // The quote in the list is marked with the purple marker colour.
   await expect(notes(page).first().locator('.mark')).toHaveCSS('background-color', 'rgb(208, 191, 255)');
+  await showTools(page);
   await page.getByRole('button', { name: 'Notes and highlights' }).click();
 
   await page.mouse.click(box.x + (at.x0 + at.x1) / 2, box.y + at.y0);
   await page.getByRole('button', { name: 'Delete highlight' }).click();
+  await showTools(page);
   await page.getByRole('button', { name: 'Notes and highlights' }).click();
   await expect(notes(page)).toHaveCount(0);
 });
@@ -100,6 +117,7 @@ test('export notes to Markdown', async ({ page }) => {
   await page.getByRole('button', { name: 'Add note' }).click();
   await page.getByTestId('note-input').fill('Read the caption first.');
   await page.getByRole('button', { name: 'Save' }).click();
+  await showTools(page);
   await page.getByRole('button', { name: 'Notes and highlights' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export' }).click();
@@ -123,6 +141,7 @@ test('copy puts the selected text on the clipboard', async ({ page, context }) =
 
 test('search in the book and jump to a result', async ({ page }) => {
   await openSample(page);
+  await showTools(page);
   await page.getByRole('button', { name: 'Search in this book' }).click();
   await page.getByTestId('search-input').fill('two-column');
   await expect(page.getByTestId('search-status')).toHaveText(/\d+ results?/);
@@ -136,6 +155,7 @@ test('search in the book and jump to a result', async ({ page }) => {
 test('once the book is analysed, search leaves out running headers', async ({ page }) => {
   await openSample(page);
   await page.waitForFunction(() => (window.__reader?.blocks() ?? 0) > 0);
+  await showTools(page);
   await page.getByRole('button', { name: 'Search in this book' }).click();
   await page.getByTestId('search-input').fill('two-column');
   await expect(page.getByTestId('search-status')).toHaveText(/\d+ results?/);
@@ -148,6 +168,7 @@ test('once the book is analysed, search leaves out running headers', async ({ pa
 
 test('a tap outside a panel closes it without turning the page', async ({ page }) => {
   await openSample(page);
+  await showTools(page);
   await page.getByRole('button', { name: 'Contents and bookmarks' }).click();
   await expect(page.getByRole('complementary', { name: 'Contents and bookmarks' })).toBeVisible();
   const box = (await page.locator('.reader').boundingBox())!;
@@ -181,6 +202,7 @@ test.describe('on a touch screen', () => {
     // The page did not turn.
     await expect(page.getByTestId('goto-input')).toHaveValue('1');
     await page.getByRole('button', { name: 'Highlight blue' }).click();
+    await showTools(page);
     await page.getByRole('button', { name: 'Notes and highlights' }).click();
     await expect(notes(page).first()).toContainText('clearest statement');
   });

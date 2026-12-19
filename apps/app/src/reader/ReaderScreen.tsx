@@ -17,6 +17,7 @@ import { AnnotationMenu } from './AnnotationMenu';
 import { paintDecorations, type Decoration } from './annotationPaint';
 import { downloadText, exportMarkdown, slug } from './exportMarkdown';
 import { NotesPanel } from './NotesPanel';
+import { contentCrop, FULL_PAGE, fullPageRect, type Crop } from './crop';
 import { cleanText, hitTest, isOnText, rangeRects, wordAt, type PageText } from './pageText';
 import { analyzeBook, tocFromHeadings } from './analyzeBook';
 import type { Block } from '../core-bridge/generated/Block';
@@ -52,13 +53,16 @@ declare global {
 type Panel = null | 'toc' | 'settings' | 'notes' | 'search';
 type Menu = null | { kind: 'selection' } | { kind: 'highlight'; id: string };
 type Box = { x: number; y: number; w: number; h: number };
+type ViewRect = Box & { page: number; full: Box };
 
-// Page looks for documents: subtle grain (PDF pages are flat white) and a
-// margin colour matching the app theme (--bg in app.css).
+// Page looks for documents. The paper fills the screen: the background
+// behind the pages is the colour a white page has in each theme (white; the
+// sepia filter's cream; the dark filter's paper, see common.glsl), with no
+// grain, so the page has no visible frame (--paper in app.css matches).
 const LOOKS: Record<Theme, LookOptions> = {
-  light: { ...LIGHT_LOOK, grain: 0.018, background: [0.933, 0.91, 0.863] },
-  sepia: { ...SEPIA_LOOK, grain: 0.02, background: [0.894, 0.851, 0.753] },
-  dark: { ...DARK_LOOK, filter: 'dark', grain: 0.025, background: [0.071, 0.067, 0.063] },
+  light: { ...LIGHT_LOOK, grain: 0, background: [1, 1, 1] },
+  sepia: { ...SEPIA_LOOK, grain: 0, background: [0.957, 0.925, 0.847] },
+  dark: { ...DARK_LOOK, filter: 'dark', grain: 0, background: [0.13, 0.126, 0.12] },
 };
 const ZOOM_CSS_FILTER: Record<Theme, string> = {
   light: 'none',
@@ -66,6 +70,7 @@ const ZOOM_CSS_FILTER: Record<Theme, string> = {
   dark: 'invert(0.88) hue-rotate(180deg)',
 };
 const DOUBLE_TAP_MS = 280;
+const AUTO_HIDE_MS = 4000;
 const LONG_PRESS_MS = 450;
 
 /** Flatten the outline to find the chapter a page belongs to. */
@@ -135,6 +140,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const [start, setStart] = useState(0);
   const [layout, setLayout] = useState<ReaderLayout>('single');
   const [chrome, setChrome] = useState(true);
+  // The controls show when a book opens, then get out of the way unless used.
+  const [autoHide, setAutoHide] = useState(true);
   const [panel, setPanelState] = useState<Panel>(null);
   const [toc, setToc] = useState<TocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
@@ -171,6 +178,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     /** Text ranges outside the parsed body blocks, per page: running headers,
      *  footers and page numbers, which search leaves out. */
     furniture: new Map() as Map<number, Array<[number, number]>>,
+    /** The region of each page on screen (trim margins), and the one the parsed content suggests. */
+    crop: FULL_PAGE as Crop,
+    contentCrop: null as Crop | null,
     selection: null as TextRange | null,
   });
 
@@ -193,15 +203,23 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   }, []);
 
   // ------------------------------------------------------------ geometry
-  /** Pages of the current view with their rectangles in host coordinates. */
-  const viewRects = useCallback((): { page: number; x: number; y: number; w: number; h: number }[] => {
-    const { engine, start: s, layout: lay, pageCount: n } = r.current;
+  /**
+   * Pages of the current view with their visible rectangles in host
+   * coordinates, and where each whole page lies (`full`: past the visible
+   * rectangle when margins are trimmed). Page fractions map onto `full`.
+   */
+  const viewRects = useCallback((): ViewRect[] => {
+    const { engine, start: s, layout: lay, pageCount: n, crop } = r.current;
     if (!engine || !n) return [];
     const L = engine.getLayout();
     const pages = viewPages(s, lay, n);
-    if (lay === 'single') return [{ page: pages[0]!, x: L.spineX, y: L.top, w: L.page.width, h: L.page.height }];
-    const out = [{ page: pages[0]!, x: L.spineX - L.page.width, y: L.top, w: L.page.width, h: L.page.height }];
-    if (pages[1] !== null && pages[1] !== undefined) out.push({ page: pages[1], x: L.spineX, y: L.top, w: L.page.width, h: L.page.height });
+    const make = (page: number, x: number): ViewRect => {
+      const v = { x, y: L.top, w: L.page.width, h: L.page.height };
+      return { page, ...v, full: fullPageRect(v, crop) };
+    };
+    if (lay === 'single') return [make(pages[0]!, L.spineX)];
+    const out = [make(pages[0]!, L.spineX - L.page.width)];
+    if (pages[1] !== null && pages[1] !== undefined) out.push(make(pages[1], L.spineX));
     return out;
   }, []);
 
@@ -213,7 +231,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       if (!hit && nearest && rects.length) {
         hit = rects.reduce((a, b) => (Math.abs(p.x - (a.x + a.w / 2)) < Math.abs(p.x - (b.x + b.w / 2)) ? a : b));
       }
-      return hit ? { page: hit.page, fx: (p.x - hit.x) / hit.w, fy: (p.y - hit.y) / hit.h } : null;
+      return hit ? { page: hit.page, fx: (p.x - hit.full.x) / hit.full.w, fy: (p.y - hit.full.y) / hit.full.h } : null;
     },
     [viewRects],
   );
@@ -221,7 +239,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   /** Page-fraction rectangles on a page -> host rectangles (for overlays and hit tests). */
   const toHost = useCallback(
     (page: number, rects: readonly Box[]): Box[] => {
-      const v = viewRects().find((x) => x.page === page);
+      const v = viewRects().find((x) => x.page === page)?.full;
       if (!v) return [];
       return rects.map((rc) => ({ x: v.x + rc.x * v.w, y: v.y + rc.y * v.h, w: rc.w * v.w, h: rc.h * v.h }));
     },
@@ -467,8 +485,13 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         const textSource = new PageTextSource(doc, core);
         source.setDecorator((i) => decorationsFor(r.current.highlights, i));
         const zoom = new ZoomLayer(wrap, async (page, devicePerCss, ox, oy, w, h, signal) => {
+          // The zoom box is the page's visible (maybe trimmed) region; the PDF
+          // is rendered in whole-page coordinates.
           const pt = await doc.pageSize(page);
-          const scale = devicePerCss * (zoom.box.width / pt.width);
+          const crop = r.current.crop;
+          const scale = devicePerCss * (zoom.box.width / (pt.width * crop.w));
+          ox += crop.x * pt.width * scale;
+          oy += crop.y * pt.height * scale;
           const bitmap = await doc.renderRegion(page, scale, ox, oy, w, h, signal);
           const decorations = decorationsFor(r.current.highlights, page);
           if (!decorations.length) return bitmap;
@@ -479,7 +502,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           const ctx = canvas.getContext('2d')!;
           ctx.drawImage(bitmap, 0, 0);
           bitmap.close();
-          paintDecorations(ctx, decorations, zoom.box.width * devicePerCss, zoom.box.height * devicePerCss, ox, oy);
+          paintDecorations(ctx, decorations, pt.width * scale, pt.height * scale, ox, oy);
           return createImageBitmap(canvas);
         });
         Object.assign(r.current, { engine, doc, source, zoom, textSource, pageCount: doc.pageCount, start: pos?.page ?? 0 });
@@ -531,11 +554,13 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         const relayout = () => {
           const rect = host.getBoundingClientRect();
           const pref = getSettings().layout;
+          const crop = r.current.crop;
+          const shown = (first.width * crop.w) / (first.height * crop.h);
           const lay: ReaderLayout =
-            pref === 'auto' ? autoLayout(rect.width, rect.height, aspect, doc.pageCount) : pref === 'spread' && doc.pageCount > 1 ? 'spread' : 'single';
+            pref === 'auto' ? autoLayout(rect.width, rect.height, shown, doc.pageCount) : pref === 'spread' && doc.pageCount > 1 ? 'spread' : 'single';
           r.current.layout = lay;
           setLayout(lay);
-          engine.setOptions({ layout: lay });
+          engine.setOptions({ layout: lay, pageAspect: shown });
           const L = engine.getLayout();
           source.setTarget(L.page.width, Math.min(window.devicePixelRatio || 1, 2));
           r.current.start = viewStart(r.current.start, lay);
@@ -570,6 +595,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           r.current.blocks = blocks;
           r.current.blockIndex = new Map(blocks.map((x) => [x.id, { page: x.page, start: x.start, end: x.end }]));
           r.current.furniture = outsideBlocks(blocks, doc.pageCount);
+          r.current.contentCrop = contentCrop(blocks);
+          applyCropRef.current();
           if (!outline.length) {
             setToc(tocFromHeadings(blocks.filter((x) => x.kind === 'heading')));
             setTocDetected(true);
@@ -652,6 +679,35 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const clearSelectionRef = useRef(clearSelection);
   clearSelectionRef.current = clearSelection;
   const relayoutRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    if (!chrome) {
+      setAutoHide(false);
+      return;
+    }
+    if (!autoHide || panel || !book) return;
+    const t = window.setTimeout(() => {
+      const top = wrapRef.current?.querySelector('.chrome.top');
+      const bottom = wrapRef.current?.querySelector('.chrome.bottom');
+      const active = document.activeElement;
+      if (active && (top?.contains(active) || bottom?.contains(active))) return;
+      setChrome(false);
+    }, AUTO_HIDE_MS);
+    return () => window.clearTimeout(t);
+  }, [chrome, autoHide, panel, book]);
+
+  /** Trim margins (when on and the book's content is known), or show whole pages. */
+  const applyCrop = useCallback(() => {
+    const want = getSettings().trimMargins && r.current.contentCrop ? r.current.contentCrop : FULL_PAGE;
+    const c = r.current.crop;
+    if (c.x === want.x && c.y === want.y && c.w === want.w && c.h === want.h) return;
+    r.current.crop = want;
+    r.current.source?.setCrop(want);
+    relayoutRef.current();
+  }, []);
+  const applyCropRef = useRef(applyCrop);
+  applyCropRef.current = applyCrop;
+  useEffect(() => applyCrop(), [settings.trimMargins, applyCrop]);
 
   // Load the text of the visible pages (for selection and highlights).
   useEffect(() => {
@@ -1107,7 +1163,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         />
       )}
 
-      <header className="chrome top">
+      <header className="chrome top" onPointerDown={() => setAutoHide(false)} onFocus={() => setAutoHide(false)}>
         <a href="#/" className="icon-btn" aria-label="Back to the library">
           <Icon name="back" />
         </a>
@@ -1119,50 +1175,57 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
             </span>
           )}
         </div>
-        <button type="button" className="icon-btn" aria-label="Search in this book" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
-          <Icon name="search" />
-        </button>
-        <button type="button" className="icon-btn" aria-label="Notes and highlights" aria-expanded={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
-          <Icon name="notes" />
-        </button>
-        <button type="button" className="icon-btn" aria-label="Contents and bookmarks" aria-expanded={panel === 'toc'} onClick={() => setPanel(panel === 'toc' ? null : 'toc')}>
-          <Icon name="contents" />
-        </button>
         <button type="button" className="icon-btn" aria-label="Reading settings" aria-expanded={panel === 'settings'} onClick={() => setPanel(panel === 'settings' ? null : 'settings')}>
           <Icon name="type" />
         </button>
       </header>
 
-      <footer className="chrome bottom">
-        <input
-          type="range"
-          className="scrubber"
-          min={1}
-          max={Math.max(1, pageCount)}
-          value={(scrub ?? start) + 1}
-          aria-label="Page"
-          onChange={(e) => setScrub(Number(e.target.value) - 1)}
-          onPointerUp={() => {
-            if (scrub !== null) goTo(scrub);
-            setScrub(null);
-          }}
-          onKeyUp={() => {
-            if (scrub !== null) goTo(scrub);
-            setScrub(null);
-          }}
-          data-testid="scrubber"
-        />
-        {pageCount > 0 && <PageField value={label.split(' / ')[0] ?? ''} pageCount={pageCount} onGo={goTo} inputRef={gotoRef} />}
-        <button
-          type="button"
-          className={`icon-btn bookmark ${bookmarkHere ? 'on' : ''}`}
-          aria-label={bookmarkHere ? 'Remove bookmark' : 'Add bookmark'}
-          aria-pressed={!!bookmarkHere}
-          onClick={() => void toggleBookmark()}
-          data-testid="bookmark-toggle"
-        >
-          <Icon name={bookmarkHere ? 'bookmarkFilled' : 'bookmark'} />
-        </button>
+      {/* Reading progress along the bottom edge; a slider while the controls show. */}
+      <input
+        type="range"
+        className="scrubber"
+        min={1}
+        max={Math.max(1, pageCount)}
+        value={(scrub ?? start) + 1}
+        aria-label="Page"
+        tabIndex={chrome ? 0 : -1}
+        style={{ '--p': `${pageCount > 1 ? ((scrub ?? start) / (pageCount - 1)) * 100 : 0}%` } as React.CSSProperties}
+        onChange={(e) => setScrub(Number(e.target.value) - 1)}
+        onPointerUp={() => {
+          if (scrub !== null) goTo(scrub);
+          setScrub(null);
+        }}
+        onKeyUp={() => {
+          if (scrub !== null) goTo(scrub);
+          setScrub(null);
+        }}
+        data-testid="scrubber"
+      />
+
+      <footer className="chrome bottom" onPointerDown={() => setAutoHide(false)} onFocus={() => setAutoHide(false)}>
+        <div className="dock" role="toolbar" aria-label="Reading tools">
+          <button type="button" className="icon-btn" aria-label="Contents and bookmarks" aria-expanded={panel === 'toc'} onClick={() => setPanel(panel === 'toc' ? null : 'toc')}>
+            <Icon name="contents" />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Search in this book" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? null : 'search')}>
+            <Icon name="search" />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Notes and highlights" aria-expanded={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
+            <Icon name="notes" />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn bookmark ${bookmarkHere ? 'on' : ''}`}
+            aria-label={bookmarkHere ? 'Remove bookmark' : 'Add bookmark'}
+            aria-pressed={!!bookmarkHere}
+            onClick={() => void toggleBookmark()}
+            data-testid="bookmark-toggle"
+          >
+            <Icon name={bookmarkHere ? 'bookmarkFilled' : 'bookmark'} />
+          </button>
+          <span className="dock-sep" aria-hidden="true" />
+          {pageCount > 0 && <PageField value={label.split(' / ')[0] ?? ''} pageCount={pageCount} onGo={goTo} inputRef={gotoRef} />}
+        </div>
       </footer>
 
       {zoomed && (

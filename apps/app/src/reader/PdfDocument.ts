@@ -32,6 +32,7 @@ export interface PdfInfo {
 
 import type { PageInput } from '../core-bridge/generated/PageInput';
 import { extractPage } from './extract';
+import { FULL_PAGE, type Crop } from './crop';
 
 /**
  * Relative glyph widths of `str` in a font like the PDF's (PDF.js reports
@@ -177,11 +178,25 @@ export class PdfDocument {
    * Render a page to an ImageBitmap `cssWidth` CSS pixels wide (times the
    * pixel ratio). `signal` cancels a render that is no longer needed.
    */
-  async renderPage(index: number, cssWidth: number, pixelRatio: number, signal?: AbortSignal): Promise<ImageBitmap> {
+  /**
+   * Render a page `cssWidth` CSS pixels wide. With a crop, only that region
+   * of the page is rendered, and it is the region that gets that width.
+   */
+  async renderPage(
+    index: number,
+    cssWidth: number,
+    pixelRatio: number,
+    signal?: AbortSignal,
+    crop: Crop = FULL_PAGE,
+  ): Promise<ImageBitmap> {
     const page = await this.doc.getPage(index + 1);
     const base = page.getViewport({ scale: 1 });
-    const scale = (cssWidth * pixelRatio) / base.width;
-    return this.rasterise(page, page.getViewport({ scale }), signal);
+    const scale = (cssWidth * pixelRatio) / (base.width * crop.w);
+    if (crop === FULL_PAGE) return this.rasterise(page, page.getViewport({ scale }), signal);
+    const offsetX = crop.x * base.width * scale;
+    const offsetY = crop.y * base.height * scale;
+    const viewport = page.getViewport({ scale, offsetX: -offsetX, offsetY: -offsetY });
+    return this.rasterise(page, viewport, signal, Math.round(base.width * crop.w * scale), Math.round(base.height * crop.h * scale));
   }
 
   /**

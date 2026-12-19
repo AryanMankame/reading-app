@@ -1,7 +1,8 @@
+/* Reader ("Gallery"): the paper fills the screen; the controls float over it. */
 .reader {
   position: fixed;
   inset: 0;
-  background: var(--bg);
+  background: var(--paper);
   overflow: hidden;
   touch-action: none;
   -webkit-user-select: none;
@@ -16,7 +17,7 @@
   inset: 0;
   z-index: 5;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--paper);
   touch-action: none;
 }
 .zoom-base {
@@ -25,7 +26,6 @@
   top: 0;
   transform-origin: 0 0;
   will-change: transform;
-  box-shadow: 0 6px 30px -12px var(--shadow);
 }
 .zoom-sharp {
   position: absolute;
@@ -36,87 +36,184 @@
   left: 0;
   right: 0;
   z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
-  background: var(--overlay);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
   opacity: 0;
   pointer-events: none;
   transition:
     transform var(--dur-panel) var(--ease-out),
     opacity var(--dur-panel) var(--ease-out);
 }
+/* Top: back, the book and chapter, display settings. */
 .chrome.top {
   top: 0;
-  padding-top: max(6px, env(safe-area-inset-top));
-  border-bottom: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  padding: max(6px, env(safe-area-inset-top)) 8px 6px;
+  background: var(--overlay);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 1px 0 var(--rule);
   transform: translateY(-100%);
 }
+/* Bottom: a floating dock; the bar itself is see-through. */
 .chrome.bottom {
-  bottom: 0;
-  padding: 6px 14px max(8px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--rule);
-  transform: translateY(100%);
-  gap: 12px;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  transform: translateY(16px);
 }
 .show-chrome .chrome {
   opacity: 1;
   transform: none;
+}
+.show-chrome .chrome.top,
+.show-chrome .chrome .dock {
   pointer-events: auto;
 }
 .chrome a.icon-btn {
   text-decoration: none;
 }
-.chrome .bookmark.on {
-  color: var(--accent);
-}
 .title-block {
-  flex: 1;
   min-width: 0;
   display: grid;
+  justify-items: center;
+  text-align: center;
   line-height: 1.25;
 }
 .book-title,
 .chapter-title {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .book-title {
   font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.01em;
 }
 .chapter-title {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--muted);
 }
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--overlay);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid var(--rule);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 14px 34px -14px var(--shadow);
+}
+.dock .icon-btn {
+  border-radius: 999px;
+}
+.dock .bookmark.on {
+  color: var(--accent);
+}
+.dock-sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: var(--rule);
+}
+/* Reading progress on the bottom edge. While the controls are hidden it is
+   a hairline you cannot touch (so a thumb at the edge does not jump pages);
+   with the controls it becomes a slider. */
 .scrubber {
-  flex: 1;
-  min-width: 80px;
-  min-height: 36px;
-  accent-color: var(--accent);
+  position: absolute;
+  z-index: 11;
+  left: 12px;
+  right: 12px;
+  bottom: env(safe-area-inset-bottom);
+  width: calc(100% - 24px);
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: none;
+  cursor: pointer;
+  --track: 2px;
+  --lift: 0px;
+}
+.show-chrome .scrubber {
+  pointer-events: auto;
+  --track: 4px;
+  --lift: 9px; /* the knob clears the screen edge */
+}
+.scrubber::-webkit-slider-runnable-track {
+  height: var(--track);
+  margin-top: calc(22px - var(--track) - var(--lift));
+  background: linear-gradient(to right, var(--accent) var(--p), color-mix(in srgb, var(--ink) 10%, transparent) var(--p));
+  transition: height var(--dur-fast) var(--ease-out);
+}
+.scrubber::-moz-range-track {
+  height: var(--track);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.scrubber::-moz-range-progress {
+  height: var(--track);
+  background: var(--accent);
+}
+.scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: calc(var(--track) / 2 - 8px);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--paper);
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease;
+}
+.scrubber::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--paper);
+  opacity: 0;
+}
+/* Separate rules: a browser drops a whole rule with a pseudo-element it
+   does not know. */
+.show-chrome .scrubber::-webkit-slider-thumb {
+  opacity: 1;
+}
+.show-chrome .scrubber::-moz-range-thumb {
+  opacity: 1;
+}
+.scrubber:focus-visible {
+  outline-offset: -4px;
 }
 /* The page number you can type in, and the page count after it. */
 .page-field {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
   margin: 0;
-  font-variant-numeric: tabular-nums;
+  padding: 0 10px 0 2px;
   white-space: nowrap;
 }
 .page-field input {
-  min-height: 36px;
-  padding: 4px 6px;
+  min-height: 34px;
+  padding: 2px 6px;
   border: 1px solid var(--rule-strong);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--surface);
   text-align: center;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
 }
 .page-field input:hover {
   border-color: var(--muted);
@@ -126,6 +223,7 @@
 }
 .page-total {
   color: var(--muted);
+  font-size: 14px;
 }
 @media (pointer: coarse) {
   .page-field input,
@@ -134,14 +232,11 @@
     min-height: 44px;
   }
 }
-/* Panels: one sheet pattern. Under the top bar, on the right (where their
-   buttons are) on wide screens, full width on phones. The scrim behind them
-   catches the tap that closes them. */
 .panel-scrim {
   position: absolute;
   inset: 0;
   z-index: 9;
-  background: rgb(20 14 8 / 0.14);
+  background: rgb(10 10 14 / 0.12);
   transition: opacity var(--dur-panel) var(--ease-out);
   @starting-style {
     opacity: 0;
@@ -153,22 +248,32 @@
 .panel {
   position: absolute;
   z-index: 20;
-  top: calc(60px + env(safe-area-inset-top));
-  right: 8px;
   left: 8px;
-  max-height: calc(100% - 140px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  right: 8px;
+  /* Above the dock, which opened it. */
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  max-height: calc(100% - 92px - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow: auto;
   overscroll-behavior: contain;
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--rule);
-  border-radius: 14px;
-  box-shadow: 0 18px 44px -18px var(--shadow);
-  /* Drops in from under its button. */
-  transform-origin: top right;
+  border-radius: 20px;
+  box-shadow: 0 24px 56px -20px var(--shadow);
+  transform-origin: bottom center;
   transition:
     opacity var(--dur-panel) var(--ease-out),
     transform var(--dur-panel) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+/* Reading settings drop from the top bar's "Aa". */
+.panel.settings {
+  top: calc(64px + env(safe-area-inset-top));
+  bottom: auto;
+  transform-origin: top right;
   @starting-style {
     opacity: 0;
     transform: translateY(-6px) scale(0.98);
@@ -176,8 +281,16 @@
 }
 @media (min-width: 640px) {
   .panel {
+    left: 50%;
+    right: auto;
+    width: 440px;
+    margin-left: -220px;
+  }
+  .panel.settings {
     left: auto;
-    width: 400px;
+    right: 8px;
+    width: 360px;
+    margin-left: 0;
   }
 }
 /* Section labels inside panels: sentence case, quiet. */
@@ -598,11 +711,14 @@
   overflow: auto;
 }
 
+.reader .toasts {
+  bottom: calc(96px + env(safe-area-inset-bottom));
+}
 .analysis-pill {
   position: absolute;
   z-index: 9;
   left: 12px;
-  bottom: calc(64px + env(safe-area-inset-bottom));
+  bottom: calc(34px + env(safe-area-inset-bottom));
   margin: 0;
   padding: 4px 10px;
   border-radius: 999px;
