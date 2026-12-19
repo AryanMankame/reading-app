@@ -1,45 +1,79 @@
 # Style lock — Reader
 
-Status: **provisional** (recorded from the app as built through M4, before
-Margo's first audit). Margo proposes changes in her critique; once the user
-approves a direction, this file is updated and becomes binding.
+Status: **binding** since the UI upgrade of 2026-12-19 (user approved the
+plan: "Fix the ui"). Change it only with the user's approval, in the same
+commit as the code.
 
 ## Direction
 Editorial "paper and ink": a quiet reading tool. Warm paper surfaces, dark
 ink, one restrained accent, serif for reading and titles, system sans for
 interface. Motion is reserved; the page curl is the signature.
 
-## Color roles (app/app.css)
+## Color roles (`apps/app/src/app/app.css`)
 
-| Role | Light | Sepia | Dark |
-|---|---|---|---|
-| `--bg` page background | #eee8dc | #e4d9c0 | #121110 |
-| `--surface` panels, cards | #fbf8f2 | #f4ecd8 | #1d1b18 |
-| `--surface-2` hover, wells | #f3ede2 | #ebe0c7 | #27241f |
-| `--ink` text | #29241e | #3a2d1e | #e8e0d2 |
-| `--muted` secondary text | #6c6255 | #76664e | #a3998a |
-| `--rule` borders, separators | #dcd2c1 | #d3c4a3 | #36322b |
-| `--accent` the one accent | #8f3a2c | #8a4b25 | #e3907a |
-| `--danger` destructive | #b23b2e | #a5402a | #ef7f71 |
+| Role | Light | Sepia | Dark | Use |
+|---|---|---|---|---|
+| `--bg` | #eee8dc | #e4d9c0 | #121110 | Page background |
+| `--surface` | #fbf8f2 | #f4ecd8 | #1d1b18 | Panels, cards, fields |
+| `--surface-2` | #f3ede2 | #ebe0c7 | #27241f | Hover, recessed tracks |
+| `--raised` | #ffffff | #fbf7ee | #3b362e | Selected segment thumb |
+| `--ink` | #29241e | #3a2d1e | #e8e0d2 | Text |
+| `--muted` | #6c6255 | #6a5a43 | #a3998a | Secondary text (≥4.5:1 on bg and surface-2) |
+| `--rule` | #dcd2c1 | #d3c4a3 | #36322b | Separators, card edges (structure only) |
+| `--rule-strong` | #968770 | #8e7d5f | #726a5c | Borders that identify a control (≥3:1) |
+| `--accent` | #8f3a2c | #8a4b25 | #e3907a | The one primary action; links; "on" state of the bookmark |
+| `--accent-ink` | #fff | #fff | #1b1a18 | Text on accent |
+| `--danger` / `--danger-ink` | #b23b2e / #fff | #a5402a / #fff | #ef7f71 / #1b1a18 | Destructive |
 
-Highlight colors (content, not chrome): marker yellow #ffe066, green #a9e5a0,
-blue #a5d8ff, pink #ffb3d9, purple #d0bfff; ink variants for lines and chips.
+Rules: the accent **fills** only the primary action of a view. Selection
+state is a raised thumb, not a fill. Highlight colours are content: marker
+#ffe066 #a9e5a0 #a5d8ff #ffb3d9 #d0bfff (fills, swatches), ink #d9a400
+#2f9e44 #1c7ed6 #d6336c #7048e8 (lines); text on a marker is #1d1a16 in
+every theme.
 
 ## Type
-- Display / titles: 'Iowan Old Style', Charter, Georgia, serif — 600.
-- Interface: system sans (ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto).
-- Reading surfaces show the book's own fonts (PDF pages are images).
-- Scale: not yet formalised (sizes are ad hoc: 12–14px UI, 15px base,
-  clamp() titles). **To define in the first audit.**
+- Display and titles: 'Iowan Old Style', Charter, Georgia, serif — 600,
+  −0.01 to −0.015em tracking at ≥ 24px. Note quotes use it at 16px/1.5.
+- Interface: system sans, 15px/1.45 base.
+- Scale: 12 (pills) · 13 (meta, section labels, small links) · 14 (control
+  labels, help) · 15 (base) · 16 (quotes; every field on touch, so iOS does
+  not zoom) · 24 (empty-state heading) · clamp(28–36) (library title).
+- Section labels: sentence case, 13px, 600, `--muted`. No uppercase labels.
+- Changing numbers use `tabular-nums` (page field, counters).
 
-## Shape and depth
-- Radius: 10px controls, 14px panels/dialogs, 6px covers, 999px pills.
-- Depth: soft shadows on panels and covers; borders for structure.
+## Icons (`app/icons.tsx`)
+Drawn for the app: 24-unit grid, 1.6 stroke, round caps and joins,
+`currentColor`, 20px in bars, 18px in menus. Decorative (`aria-hidden`);
+the button carries the name. No emoji or Unicode glyphs as icons.
 
-## Motion tokens
-Not yet defined. Planned: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`,
-`--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`, durations 120 / 180 / 240 / 320ms.
-Existing: page-turn engine (springs, see docs/adr/0007-0008), toolbar fade 200ms.
+## Shape, depth, size
+- Radius: 8 fields, 9–10 controls, 12 segmented tracks, 14 panels and
+  popovers, 16 drop zone, 6 covers, 999 pills/chips.
+- Depth: shadows for things that float (panels, popovers, menus, covers);
+  borders for structure.
+- Targets: 40px on fine pointers, 44px on coarse pointers.
+
+## Components
+- **Segmented control**: recessed track (`--surface-2`, 1px `--rule`), raised
+  thumb for the chosen option (`--raised`, ink, 600, hairline + 1px shadow).
+- **Panel**: sheet under the top bar; right-aligned 400px from 640px wide,
+  full width below; light scrim behind closes it.
+- **Popover / menu**: anchored under its button, right-aligned; Escape or a
+  pointer outside closes (`app/useDismiss.ts`).
+- **Page field**: bordered numeric field + "of N"; Enter or leaving jumps,
+  Escape reverts.
+
+## Motion
+- Tokens: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` (enter/exit),
+  `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` (on-screen movement);
+  `--dur-press` 120ms, `--dur-fast` 160ms, `--dur-panel` 220ms.
+- Enter with `@starting-style`: panels translateY(−6px) scale(0.98) from top
+  right; popovers translateY(−4px) scale(0.97); selection menu scale(0.96)
+  from the selection; dialogs scale(0.97); toasts translateY(8px).
+- Press: scale(0.97). Hover colour: 160ms ease, hover-capable pointers only.
+- Reduced motion: fades stay, movement and press scale go; the engine turns
+  Curl into Slide (docs/adr/0009).
+- Never animate keyboard-driven page turns beyond the engine's own turn.
 
 ## Voice
-Plain, short, helpful; sentence case; typographic punctuation.
+Plain, short, helpful; sentence case; typographic punctuation (… “ ” – —).

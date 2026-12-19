@@ -11,6 +11,7 @@ offline. One codebase targets the web, Android and iOS.
 > (recursive XY-cut, columns, figures, equations, headers/footers removed)
 > with stable ids, so selection follows columns, PDFs without an outline get
 > contents from detected headings, and highlights survive re-parsing.
+> The interface had a design pass after M4 (see [design/](design/)).
 > Live at [aryanmankame.github.io/reading-app](https://aryanmankame.github.io/reading-app/).
 
 **Live web build:** https://aryanmankame.github.io/reading-app/ (deployed from `main` by CI).
@@ -92,6 +93,7 @@ apps (Tauri 2) come after M7.
 | M2 | PDF reader: library, import, curl on real pages, spread, zoom, themes, contents, bookmarks, position | done ([checklist](docs/m2-checklist.md)) |
 | M3 | Annotations: highlight (5 colours), underline, strike-through, notes, notes panel, Markdown export, in-book search | done ([checklist](docs/m3-checklist.md)) |
 | M4 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench, re-anchoring test | done ([checklist](docs/m4-checklist.md)) |
+| UI upgrade | Page number entry, drawn icons, one panel pattern, library cleanup, motion, contrast and touch targets (design notes in [design/](design/)) | done |
 | M5 | EPUB | next |
 | M6 | Library-wide search with BM25 ranking | |
 | M7 | Polish, performance pass, accessibility | |

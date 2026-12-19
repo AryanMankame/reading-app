@@ -165,6 +165,18 @@ spacing everywhere; several competing focal points; generic headings
 primary; Inter/system-ui as *display* type; decorative motion on daily
 actions; fake data.
 
+## Lessons learned (append as they come)
+- **Check what exists before calling it missing.** The first audit said
+  "no reduced motion"; the page-turn engine already handled it (ADR 0009).
+  Grep the code for the feature before writing the finding.
+- **Look for leaking global CSS.** Uppercase headings across the app came
+  from the system-check page's bare `h2` rule, not from the panels.
+- **Fields under 16px make iOS zoom** when focused; touch layouts get 16px.
+- **Test against a fresh build.** Playwright reuses any server already on
+  port 4173 (outside CI) and then skips the build; stop stray preview
+  servers first.
+- **Make new tests able to fail.** Run a new test against the old code once.
+
 ## Verification checklist before saying "done"
 
 - [ ] Before/after screenshots of every changed screen and state, all three themes

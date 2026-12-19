@@ -27,3 +27,5 @@ before UI work and update it after; commit the changes with the code.
 `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`,
 `pnpm --filter app typecheck && pnpm --filter app test && pnpm --filter app e2e`.
 Parser changes: `pnpm bench` and compare with bench/results/history.csv.
+Playwright reuses a server already listening on port 4173 (outside CI) and
+then does not rebuild: stop any `vite preview` you started before running e2e.
