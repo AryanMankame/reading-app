@@ -1,44 +1,216 @@
+/* Library ("Gallery"): a quiet canvas where the covers bring the colour. */
 .lib {
   min-height: 100vh;
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: max(20px, env(safe-area-inset-top)) 16px 32px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   position: relative;
 }
-.lib-head {
+.lib-top {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px 20px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 32px 8px;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 650;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.wordmark .mark {
+  display: block;
+}
+.lib-search {
+  justify-self: center;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
+  gap: 10px;
+  width: 100%;
+  max-width: 460px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+  color: var(--muted);
 }
-.lib-head h1 {
-  margin: 0;
-  font: 600 clamp(1.75rem, 5vw, 2.25rem) / 1.1 'Iowan Old Style', Charter, Georgia, serif;
-  letter-spacing: -0.015em;
+.lib-search:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.lib-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+}
+.lib-search input::placeholder {
+  color: var(--muted);
 }
 .lib-actions {
+  grid-column: 3;
   position: relative; /* the Display popover lines up with its right edge */
   display: flex;
   align-items: center;
   gap: 8px;
 }
+.lib-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 8px 32px 32px;
+}
+.lib-main h1 {
+  margin: 28px 0 24px;
+  font-size: clamp(2.25rem, 6vw, 2.9rem);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.lib-busy {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+/* Continue reading */
+.resume {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px;
+  margin-bottom: 40px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
+}
+.resume-cover {
+  width: 96px;
+  flex-shrink: 0;
+}
+.resume-text {
+  min-width: 0;
+  flex: 1;
+}
+.eyebrow {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.resume h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.resume h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+.resume .by {
+  margin: 0;
+  color: var(--muted);
+}
+.bar {
+  height: 4px;
+  max-width: 360px;
+  margin: 14px 0 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.bar span,
+.pbar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.resume .meta {
+  margin: 0;
+  white-space: normal;
+  font-size: 13px;
+  color: var(--muted);
+}
+.resume-go {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* Tabs and view controls */
 .lib-tools {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  align-items: center;
-  margin: 20px 0 24px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--rule);
 }
-.lib-sort {
+.tabs-line {
+  display: flex;
+  gap: 24px;
+}
+.tabs-line button {
+  position: relative;
   display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 0 12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+.tabs-line button .n {
+  font-size: 13px;
+  color: var(--muted);
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.tabs-line button[aria-selected='true'] {
+  color: var(--ink);
+}
+.tabs-line button[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.lib-tools-right {
+  display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--muted);
-  font-size: 14px;
+  padding-bottom: 6px;
 }
-.lib-sort select {
+.plain-select {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+}
+.plain-select:hover {
   color: var(--ink);
 }
 .seg.icons button {
@@ -47,41 +219,49 @@
   min-width: 36px;
   padding: 4px 8px;
 }
-.lib-busy {
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--surface-2);
+.lib-none {
+  color: var(--muted);
+  padding: 24px 0;
 }
-/* The empty library is also the drop zone, so it keeps a dashed edge. */
+
+/* Empty state: also the drop zone. */
 .lib-empty {
-  margin-top: 28px;
+  display: grid;
+  justify-items: center;
   text-align: center;
-  padding: 56px 20px 48px;
+  padding: 56px 24px 52px;
   border: 1.5px dashed var(--rule-strong);
-  border-radius: 16px;
+  border-radius: 24px;
+  background: var(--surface);
+}
+.empty-art {
+  margin-bottom: 20px;
 }
 .lib-empty h2 {
   margin: 0 0 8px;
-  font: 600 1.5rem / 1.2 'Iowan Old Style', Charter, Georgia, serif;
-  letter-spacing: -0.01em;
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 .lib-empty p {
-  color: var(--muted);
-  margin: 0 auto 24px;
+  margin: 0 0 24px;
   max-width: 36ch;
+  color: var(--muted);
   text-wrap: pretty;
 }
 .lib-empty-actions {
   display: flex;
-  gap: 12px;
-  justify-content: center;
   flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
 }
 .lib-empty .lib-empty-hint {
-  margin: 20px auto 0;
+  margin: 20px 0 0;
   font-size: 13px;
 }
+
+/* Books */
 .lib-books {
   list-style: none;
   margin: 0;
@@ -90,12 +270,12 @@
 .lib-books.grid {
   display: grid;
   /* Two columns even on a 320px phone; more as the screen widens. */
-  grid-template-columns: repeat(auto-fill, minmax(min(150px, calc(50% - 10px)), 1fr));
-  gap: 28px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, calc(50% - 12px)), 1fr));
+  gap: 36px 24px;
 }
 .lib-books.list {
   display: grid;
-  gap: 6px;
+  border-top: 1px solid var(--rule);
 }
 .book {
   position: relative;
@@ -108,72 +288,77 @@
 }
 .grid .book-link {
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
-/* Room on the right of the title for the "⋯" button. */
 .grid .book-text {
-  padding-right: 36px;
+  padding-right: 34px;
 }
 .list .book-link {
-  gap: 14px;
   align-items: center;
-  padding: 8px;
-  padding-right: 56px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
+  gap: 16px;
+  padding: 12px 56px 12px 4px;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
 }
 .cover {
   position: relative;
   display: block;
   aspect-ratio: 2 / 3;
-  border-radius: 6px;
+  border-radius: 5px;
   overflow: hidden;
-  background: var(--surface-2);
-  box-shadow: 0 1px 2px var(--shadow), 0 10px 22px -14px var(--shadow);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.05),
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 16px 28px -16px var(--shadow);
+  transition: transform var(--dur-panel) var(--ease-out), box-shadow var(--dur-panel) var(--ease-out);
+}
+@media (hover: hover) {
+  .grid .book-link:hover .cover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.05),
+      0 2px 4px rgb(0 0 0 / 0.06),
+      0 22px 36px -18px var(--shadow);
+  }
 }
 .list .cover {
-  width: 48px;
+  width: 44px;
   flex: none;
+  border-radius: 3px;
 }
 .cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top;
   display: block;
 }
 [data-theme='dark'] .cover img {
-  filter: brightness(0.88);
+  filter: brightness(0.9);
 }
 .cover-fallback {
   display: grid;
   place-items: center;
   height: 100%;
-  padding: 10px;
+  padding: 12px;
   text-align: center;
-  font: 600 13px/1.25 Georgia, serif;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.25;
   color: var(--muted);
-}
-.progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: rgb(0 0 0 / 0.15);
-}
-.progress span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
 }
 .book-text {
   display: grid;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
+.list .book-text {
+  flex: 1;
+}
 .title {
-  font-weight: 600;
-  line-height: 1.25;
+  font-weight: 500;
+  line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -187,6 +372,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pbar {
+  display: block;
+  height: 2px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.list .pbar {
+  max-width: 240px;
+}
 .book .book-more {
   position: absolute;
 }
@@ -195,20 +391,21 @@
 }
 .grid .book-more {
   top: 0;
-  right: -8px;
+  right: -10px;
   /* Level with the title, just under the cover: the cover is 2:3, so its
      height is 150% of the card's width (and margin % is of the width). */
-  margin-top: 150%;
+  margin-top: calc(150% + 2px);
 }
 .list .book-more {
   top: 50%;
-  right: 8px;
+  right: 4px;
   transform: translateY(-50%);
 }
 .lib-foot {
-  margin-top: 48px;
-  padding-top: 16px;
-  border-top: 1px solid var(--rule);
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 20px 32px max(24px, env(safe-area-inset-bottom));
   color: var(--muted);
   font-size: 13px;
   display: flex;
@@ -225,13 +422,61 @@
 .lib-diag[open] summary {
   margin-bottom: 4px;
 }
+
+/* Phones: search gets its own row under the bar. */
+@media (max-width: 719px) {
+  .lib-top {
+    grid-template-columns: 1fr auto;
+    padding: max(12px, env(safe-area-inset-top)) 18px 4px;
+  }
+  .lib-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .lib-search {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    max-width: none;
+  }
+  .lib-main {
+    padding: 0 18px 24px;
+  }
+  .lib-main h1 {
+    margin: 18px 0 18px;
+  }
+  .resume {
+    gap: 16px;
+    padding: 14px;
+    margin-bottom: 28px;
+    border-radius: 18px;
+  }
+  .resume-cover {
+    width: 64px;
+  }
+  .resume h2 {
+    font-size: 17px;
+  }
+  .resume .resume-go {
+    display: none; /* the whole card's cover and title open the book */
+  }
+  .lib-tools {
+    margin-bottom: 20px;
+  }
+  .tabs-line {
+    gap: 18px;
+  }
+  .lib-foot {
+    padding: 16px 18px max(20px, env(safe-area-inset-bottom));
+  }
+}
+
 .lib-drop {
   position: fixed;
   inset: 12px;
   display: grid;
   place-items: center;
-  border: 3px dashed var(--accent);
-  border-radius: 20px;
+  border: 2px dashed var(--accent);
+  border-radius: 24px;
   background: var(--overlay);
   font-size: 1.3rem;
   font-weight: 600;
@@ -257,8 +502,8 @@
   padding: 12px;
   background: var(--surface);
   border: 1px solid var(--rule);
-  border-radius: 14px;
-  box-shadow: 0 16px 40px -18px var(--shadow);
+  border-radius: 16px;
+  box-shadow: 0 18px 44px -18px var(--shadow);
   transform-origin: top right;
   transition:
     opacity var(--dur-fast) var(--ease-out),
@@ -268,8 +513,11 @@
     transform: translateY(-4px) scale(0.97);
   }
 }
+.narrow-only {
+  display: none;
+}
 .pop-title {
-  margin: 0 0 8px;
+  margin: 14px 0 8px;
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
@@ -307,5 +555,18 @@
 @media (pointer: coarse) {
   .menu-item {
     min-height: 44px;
+  }
+}
+
+.popover .pop-title:first-child {
+  margin-top: 0;
+}
+/* Small phones: sort and view move into the Display menu. */
+@media (max-width: 559px) {
+  .lib-tools-right {
+    display: none;
+  }
+  .narrow-only {
+    display: block;
   }
 }

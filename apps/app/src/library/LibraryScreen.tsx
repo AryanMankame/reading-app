@@ -13,6 +13,17 @@ import './library.css';
 const SHOW_FORMAT_FILTER = false;
 
 const THEMES = ['auto', 'light', 'sepia', 'dark'] as const;
+const TAB_NAME = { all: 'All', reading: 'Reading', finished: 'Finished' } as const;
+
+/** On the last view of the book (a spread starts one page before the end). */
+const isFinished = (b: Book) => b.lastOpenedAt !== null && b.progress * Math.max(0, b.pageCount - 1) >= b.pageCount - 2.5;
+const isReading = (b: Book) => b.lastOpenedAt !== null && !isFinished(b);
+const currentPage = (b: Book) => Math.round(b.progress * Math.max(0, b.pageCount - 1)) + 1;
+function metaLine(b: Book): string {
+  if (isFinished(b)) return 'Finished';
+  if (b.lastOpenedAt === null) return `New · ${b.pageCount} pages`;
+  return `${Math.round(b.progress * 100)}% · ${timeAgo(b.lastOpenedAt)}`;
+}
 const THEME_NAME = { auto: 'Auto', light: 'Light', sepia: 'Sepia', dark: 'Dark' } as const;
 
 interface Toast {
@@ -30,6 +41,8 @@ export function LibraryScreen() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [dragging, setDragging] = useState(false);
   const [toDelete, setToDelete] = useState<Book | null>(null);
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<'all' | 'reading' | 'finished'>('all');
   const fileInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const coverUrls = useRef<Record<string, string>>({});
@@ -126,6 +139,11 @@ export function LibraryScreen() {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => updateSettings({ [k]: v } as Partial<Settings>);
 
   const empty = books !== null && books.length === 0;
+  const q = query.trim().toLowerCase();
+  const matching = (books ?? []).filter((b) => !q || b.title.toLowerCase().includes(q) || b.authors.join(' ').toLowerCase().includes(q));
+  const counts = { all: matching.length, reading: matching.filter(isReading).length, finished: matching.filter(isFinished).length };
+  const shown = matching.filter((b) => (tab === 'reading' ? isReading(b) : tab === 'finished' ? isFinished(b) : true));
+  const resume = (books ?? []).filter(isReading).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0] ?? null;
 
   return (
     <div
@@ -141,12 +159,29 @@ export function LibraryScreen() {
       }}
       onDrop={onDrop}
     >
-      <header className="lib-head">
-        <h1>Library</h1>
+      <header className="lib-top">
+        <a href="#/" className="wordmark" aria-label="Reader, library">
+          <Mark />
+          <span>Reader</span>
+        </a>
+        {!empty && (
+          <label className="lib-search">
+            <Icon name="search" size={18} />
+            <input
+              type="search"
+              placeholder="Search your library"
+              aria-label="Search your library"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              data-testid="library-search"
+            />
+          </label>
+        )}
         <div className="lib-actions">
-          <DisplayMenu theme={settings.theme} onTheme={(t) => set('theme', t)} />
+          <DisplayMenu settings={settings} set={set} />
           {!empty && (
             <button type="button" className="btn primary" onClick={() => fileInput.current?.click()}>
+              <Icon name="plus" size={18} />
               Import PDF
             </button>
           )}
@@ -165,92 +200,133 @@ export function LibraryScreen() {
         </div>
       </header>
 
-      {books && books.length > 0 && (
-        <div className="lib-tools" role="toolbar" aria-label="Library view">
-          <label className="lib-sort">
-            <span>Sort by</span>
-            <select value={settings.librarySort} onChange={(e) => set('librarySort', e.target.value as Settings['librarySort'])}>
-              <option value="lastOpened">Last opened</option>
-              <option value="title">Title</option>
-              <option value="added">Date added</option>
-            </select>
-          </label>
-          {SHOW_FORMAT_FILTER && (
-            <label className="lib-sort">
-              <span>Show</span>
-              <select value={settings.libraryFilter} onChange={(e) => set('libraryFilter', e.target.value as Settings['libraryFilter'])}>
-                <option value="all">All</option>
-                <option value="pdf">PDF</option>
-                <option value="epub">EPUB</option>
+      <main className="lib-main">
+        <h1>Library</h1>
+
+        {busy && (
+          <p className="lib-busy" role="status">
+            {busy}
+          </p>
+        )}
+
+        {empty && !busy && (
+          <section className="lib-empty">
+            <EmptyArt />
+            <h2>Your library is empty</h2>
+            <p>Import a PDF to start reading. Your books stay on this device.</p>
+            <div className="lib-empty-actions">
+              <button type="button" className="btn primary" onClick={() => fileInput.current?.click()}>
+                <Icon name="plus" size={18} />
+                Import PDF
+              </button>
+              <button type="button" className="btn" onClick={() => void trySample()}>
+                Try a sample book
+              </button>
+            </div>
+            <p className="lib-empty-hint">Or drop PDF files anywhere on this page.</p>
+          </section>
+        )}
+
+        {resume && !q && (
+          <section className="resume" aria-label="Continue reading">
+            <a href={bookHref(resume.id)} className="resume-cover" tabIndex={-1} aria-hidden="true">
+              <Cover book={resume} url={covers[resume.id]} />
+            </a>
+            <div className="resume-text">
+              <p className="eyebrow">Continue reading</p>
+              <h2>
+                <a href={bookHref(resume.id)}>{resume.title}</a>
+              </h2>
+              {resume.authors.length > 0 && <p className="by">{resume.authors.join(', ')}</p>}
+              <div className="bar" aria-hidden="true">
+                <span style={{ width: `${Math.round(resume.progress * 100)}%` }} />
+              </div>
+              <p className="meta mono">
+                Page {currentPage(resume)} of {resume.pageCount} · {Math.round(resume.progress * 100)}%
+              </p>
+            </div>
+            <a href={bookHref(resume.id)} className="btn resume-go">
+              Resume
+            </a>
+          </section>
+        )}
+
+        {books && books.length > 0 && (
+          <div className="lib-tools">
+            <div className="tabs-line" role="tablist" aria-label="Show">
+              {(['all', 'reading', 'finished'] as const).map((t) => (
+                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+                  {TAB_NAME[t]}
+                  <span className="n">{counts[t]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="lib-tools-right">
+              <select
+                className="plain-select"
+                aria-label="Sort by"
+                value={settings.librarySort}
+                onChange={(e) => set('librarySort', e.target.value as Settings['librarySort'])}
+              >
+                <option value="lastOpened">Recent</option>
+                <option value="title">Title</option>
+                <option value="added">Date added</option>
               </select>
-            </label>
-          )}
-          <div className="seg icons" role="group" aria-label="Layout">
-            <button type="button" aria-label="Grid" aria-pressed={settings.libraryView === 'grid'} onClick={() => set('libraryView', 'grid')}>
-              <Icon name="grid" size={18} />
-            </button>
-            <button type="button" aria-label="List" aria-pressed={settings.libraryView === 'list'} onClick={() => set('libraryView', 'list')}>
-              <Icon name="list" size={18} />
-            </button>
+              {SHOW_FORMAT_FILTER && (
+                <select
+                  className="plain-select"
+                  aria-label="Format"
+                  value={settings.libraryFilter}
+                  onChange={(e) => set('libraryFilter', e.target.value as Settings['libraryFilter'])}
+                >
+                  <option value="all">All formats</option>
+                  <option value="pdf">PDF</option>
+                  <option value="epub">EPUB</option>
+                </select>
+              )}
+              <div className="seg icons" role="group" aria-label="Layout">
+                <button type="button" aria-label="Grid" aria-pressed={settings.libraryView === 'grid'} onClick={() => set('libraryView', 'grid')}>
+                  <Icon name="grid" size={18} />
+                </button>
+                <button type="button" aria-label="List" aria-pressed={settings.libraryView === 'list'} onClick={() => set('libraryView', 'list')}>
+                  <Icon name="list" size={18} />
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {busy && (
-        <p className="lib-busy" role="status">
-          {busy}
-        </p>
-      )}
+        {books && books.length > 0 && shown.length === 0 && (
+          <p className="lib-none" role="status">
+            {q ? `No books match “${query.trim()}”.` : tab === 'finished' ? 'No finished books yet.' : 'Nothing here yet.'}
+          </p>
+        )}
 
-      {empty && !busy && (
-        <section className="lib-empty">
-          <h2>Your library is empty</h2>
-          <p>Import a PDF from your device to start reading. Your books stay on this device.</p>
-          <div className="lib-empty-actions">
-            <button type="button" className="btn primary" onClick={() => fileInput.current?.click()}>
-              Import PDF
-            </button>
-            <button type="button" className="btn" onClick={() => void trySample()}>
-              Try a sample book
-            </button>
-          </div>
-          <p className="lib-empty-hint">You can also drop PDF files anywhere on this page.</p>
-        </section>
-      )}
-
-      {books && books.length > 0 && (
-        <ul className={`lib-books ${settings.libraryView}`} data-testid="books">
-          {books.map((b) => (
-            <li key={b.id} className="book" data-testid="book">
-              <a href={bookHref(b.id)} className="book-link">
-                <span className="cover">
-                  {covers[b.id] ? (
-                    <img src={covers[b.id]} alt="" />
-                  ) : (
-                    <span className="cover-fallback">{b.title}</span>
-                  )}
-                  {b.progress > 0 && (
-                    <span className="progress" aria-hidden="true">
-                      <span style={{ width: `${Math.round(b.progress * 100)}%` }} />
+        {shown.length > 0 && (
+          <ul className={`lib-books ${settings.libraryView}`} data-testid="books">
+            {shown.map((b) => (
+              <li key={b.id} className="book" data-testid="book">
+                <a href={bookHref(b.id)} className="book-link">
+                  <Cover book={b} url={covers[b.id]} />
+                  <span className="book-text">
+                    <span className="title" data-testid="book-title">
+                      {b.title}
                     </span>
-                  )}
-                </span>
-                <span className="book-text">
-                  <span className="title" data-testid="book-title">
-                    {b.title}
+                    {b.authors.length > 0 && <span className="authors">{b.authors.join(', ')}</span>}
+                    <span className="meta">{metaLine(b)}</span>
+                    {isReading(b) && (
+                      <span className="pbar" aria-hidden="true">
+                        <span style={{ width: `${Math.round(b.progress * 100)}%` }} />
+                      </span>
+                    )}
                   </span>
-                  {b.authors.length > 0 && <span className="authors">{b.authors.join(', ')}</span>}
-                  <span className="meta">
-                    {b.lastOpenedAt ? `${Math.round(b.progress * 100)}% · ${timeAgo(b.lastOpenedAt)}` : 'New'} ·{' '}
-                    {b.pageCount} pages
-                  </span>
-                </span>
-              </a>
-              <BookMenu book={b} onDelete={() => confirmDelete(b)} />
-            </li>
-          ))}
-        </ul>
-      )}
+                </a>
+                <BookMenu book={b} onDelete={() => confirmDelete(b)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
 
       <footer className="lib-foot">
         <p>
@@ -304,8 +380,18 @@ export function LibraryScreen() {
   );
 }
 
-/** The theme picker in the library header (the reader has its own in "Reading settings"). */
-function DisplayMenu(props: { theme: Settings['theme']; onTheme: (t: Settings['theme']) => void }) {
+const SORTS = [
+  ['lastOpened', 'Recent'],
+  ['title', 'Title'],
+  ['added', 'Added'],
+] as const;
+
+/**
+ * Display settings in the library header: the theme, and on phones (where the
+ * toolbar has room only for the tabs) the sort order and grid or list.
+ */
+function DisplayMenu(props: { settings: Settings; set: <K extends keyof Settings>(k: K, v: Settings[K]) => void }) {
+  const { settings, set } = props;
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -328,10 +414,29 @@ function DisplayMenu(props: { theme: Settings['theme']; onTheme: (t: Settings['t
           <h2 className="pop-title">Theme</h2>
           <div className="seg" role="group" aria-label="Theme">
             {THEMES.map((t) => (
-              <button key={t} type="button" aria-pressed={props.theme === t} onClick={() => props.onTheme(t)}>
+              <button key={t} type="button" aria-pressed={settings.theme === t} onClick={() => set('theme', t)}>
                 {THEME_NAME[t]}
               </button>
             ))}
+          </div>
+          <div className="narrow-only">
+            <h2 className="pop-title">Sort by</h2>
+            <div className="seg" role="group" aria-label="Sort by">
+              {SORTS.map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={settings.librarySort === v} onClick={() => set('librarySort', v)}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            <h2 className="pop-title">View</h2>
+            <div className="seg" role="group" aria-label="View">
+              <button type="button" aria-pressed={settings.libraryView === 'grid'} onClick={() => set('libraryView', 'grid')}>
+                Grid
+              </button>
+              <button type="button" aria-pressed={settings.libraryView === 'list'} onClick={() => set('libraryView', 'list')}>
+                List
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -387,5 +492,42 @@ function BookMenu(props: { book: Book; onDelete: () => void }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** A book's cover: its first page, or its title set in type until that exists. */
+function Cover({ book, url }: { book: Book; url: string | undefined }) {
+  return (
+    <span className="cover">
+      {url ? <img src={url} alt="" /> : <span className="cover-fallback">{book.title}</span>}
+    </span>
+  );
+}
+
+/** The app's mark: a page with its corner turning. */
+function Mark() {
+  return (
+    <svg className="mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <path d="M4 2.5h9.5L18 7v10.5a2 2 0 01-2 2H6a2 2 0 01-2-2v-13a2 2 0 012-2z" fill="currentColor" />
+      <path d="M13.5 2.5V5a2 2 0 002 2H18" fill="none" stroke="var(--bg)" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Three loose pages, for the empty library. */
+function EmptyArt() {
+  return (
+    <svg className="empty-art" width="132" height="96" viewBox="0 0 132 96" aria-hidden="true">
+      <g fill="var(--surface)" stroke="var(--rule-strong)" strokeWidth="1.2">
+        <rect x="18" y="14" width="48" height="66" rx="5" transform="rotate(-9 42 47)" />
+        <rect x="66" y="14" width="48" height="66" rx="5" transform="rotate(8 90 47)" />
+        <path d="M45 8h30l12 12v58a5 5 0 01-5 5H45a5 5 0 01-5-5V13a5 5 0 015-5z" />
+      </g>
+      <path d="M75 8v9a3 3 0 003 3h9" fill="none" stroke="var(--rule-strong)" strokeWidth="1.2" />
+      <g stroke="var(--rule)" strokeWidth="3" strokeLinecap="round">
+        <path d="M50 34h26M50 43h30M50 52h22" />
+      </g>
+      <rect x="50" y="62" width="18" height="4" rx="2" fill="var(--accent)" />
+    </svg>
   );
 }
