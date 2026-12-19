@@ -1,8 +1,8 @@
 # Style lock — Reader
 
-Status: **binding** since the UI upgrade of 2026-12-19 (user approved the
-plan: "Fix the ui"). Change it only with the user's approval, in the same
-commit as the code.
+Status: **superseded** — the user did not like this direction (2026-12-19).
+It describes the app as it is until a new direction is chosen and built;
+see design/directions/2026-12-19 and decisions.md.
 
 ## Direction
 Editorial "paper and ink": a quiet reading tool. Warm paper surfaces, dark
