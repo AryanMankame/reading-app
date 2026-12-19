@@ -27,16 +27,21 @@ export function PageField(props: {
   };
 
   // Select the number as soon as the field shows it, so typing replaces it.
-  // (Again on the next frame: a mouse click places the caret after focus.)
+  // A click or tap places the caret after focus, so then select once more on
+  // the next frame, unless typing has already started.
   const selectPending = useRef(false);
+  const byPointer = useRef(false);
+  const typed = useRef(false);
   useLayoutEffect(() => {
     if (!selectPending.current) return;
     selectPending.current = false;
     const el = inputRef.current;
     if (!el) return;
     el.select();
+    if (!byPointer.current) return;
+    byPointer.current = false;
     requestAnimationFrame(() => {
-      if (document.activeElement === el && el.selectionStart === el.selectionEnd && el.value === draftRef.current) el.select();
+      if (document.activeElement === el && !typed.current) el.select();
     });
   });
 
@@ -73,11 +78,18 @@ export function PageField(props: {
         style={{ width: `${Math.max(String(pageCount).length, shown.length) + 1.6}ch` }}
         aria-label={`Page number, 1 to ${pageCount}`}
         data-testid="goto-input"
+        onPointerDown={() => {
+          if (document.activeElement !== inputRef.current) byPointer.current = true;
+        }}
         onFocus={() => {
           selectPending.current = true;
+          typed.current = false;
           setDraft(String(parseInt(value, 10) || ''));
         }}
-        onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
+        onChange={(e) => {
+          typed.current = true;
+          setDraft(e.target.value.replace(/\D/g, '').slice(0, 6));
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault();

@@ -89,7 +89,8 @@
 }
 .lib-books.grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  /* Two columns even on a 320px phone; more as the screen widens. */
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, calc(50% - 10px)), 1fr));
   gap: 28px 20px;
 }
 .lib-books.list {

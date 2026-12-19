@@ -532,9 +532,12 @@
 }
 .note-actions {
   display: flex;
-  gap: 14px;
-  margin-top: 4px;
+  gap: 16px;
+  margin-top: 2px;
   font-size: 13px;
+}
+.note-actions .link {
+  min-height: 32px;
 }
 .danger-link {
   color: var(--danger);
