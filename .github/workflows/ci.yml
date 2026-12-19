@@ -48,6 +48,13 @@ jobs:
       - run: pnpm --filter app test
       - run: pnpm --filter app exec playwright install --with-deps chromium
       - run: pnpm --filter app e2e # builds the app and tests the production bundle
+      - name: Parser benchmark (accuracy, speed, re-anchoring)
+        run: BENCH_NOTE="CI ${GITHUB_SHA::7}" pnpm bench
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parser-benchmark
+          path: bench/results
+          retention-days: 30
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         with:

@@ -459,10 +459,22 @@ fn main() {
         pct(parser_ok, pairs_total),
         pct(raw_ok, pairs_total)
     ));
+    // WebAssembly and extraction timings come from extract.ts.
+    let (mut wasm_pages, mut wasm_ms, mut extract_ms) = (0f64, 0f64, 0f64);
+    if let Ok(sum) = fs::read_to_string(root().join(".cache").join("extract-summary.json")) {
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&sum).unwrap_or_default();
+        for r in rows {
+            wasm_pages += r["pages"].as_f64().unwrap_or(0.0);
+            wasm_ms += r["wasmMs"].as_f64().unwrap_or(0.0);
+            extract_ms += r["extractMs"].as_f64().unwrap_or(0.0);
+        }
+    }
     report.push_str(&format!(
-        "- **Speed** (native, this machine, best of 3): {pages_total} pages in {:.0} ms = **{:.0} pages/s**. WebAssembly speed: see `.cache/extract-summary.json` (`wasmMs`).\n",
+        "- **Speed**: the parser as WebAssembly (what the browser runs, in Node on this machine): {:.0} pages/s; native Rust: {:.0} pages/s ({pages_total} pages in {:.0} ms, best of 3). Text extraction by PDF.js before parsing: {:.0} pages/s. Targets: 20 pages/s on a laptop, 5 on a phone.\n",
+        wasm_pages / (wasm_ms / 1000.0).max(1e-9),
+        total_pps,
         secs_total * 1000.0,
-        total_pps
+        wasm_pages / (extract_ms / 1000.0).max(1e-9)
     ));
     report.push_str(&format!(
         "- **Re-anchoring, old order -> parser** (highlights made before the parser existed): {}/{} re-found ({:.1}%): offsets {}, exact quote {}, fuzzy {}, orphaned {}.\n",
@@ -491,6 +503,7 @@ fn main() {
         re_cfg.fuzzy,
         re_cfg.orphaned
     ));
+    report.push_str("Note: most labelled pages are ones where the PDF already stores its text in a sensible order (PDF.js order scores high too), so the labelled set does not yet separate good parsers from great ones. Harder pages (magazines, posters, irregular multi-column layouts) should be added.\n\n");
     report.push_str("Block kinds found: ");
     report.push_str(
         &kinds

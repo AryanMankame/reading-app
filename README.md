@@ -5,13 +5,13 @@ technical books). It understands document structure, keeps highlights
 anchored even when a book is re-parsed, and searches the whole library
 offline. One codebase targets the web, Android and iOS.
 
-> **Status: M3, annotations.** A local PDF library and reader with the page
-> curl, two-page spread, zoom, contents, bookmarks and themes, plus text
-> selection, highlights in 5 colours, underline, strike-through, notes, a
-> notes panel with Markdown export, and search inside a book. Highlights are
-> anchored by quote and context so they survive text changes. Everything
-> stays on the device. Live at
-> [aryanmankame.github.io/reading-app](https://aryanmankame.github.io/reading-app/).
+> **Status: M4, document parser.** A local PDF library and reader with the
+> page curl, two-page spread, zoom, themes, contents, bookmarks, highlights,
+> notes and search, now built on its own parser: blocks in reading order
+> (recursive XY-cut, columns, figures, equations, headers/footers removed)
+> with stable ids, so selection follows columns, PDFs without an outline get
+> contents from detected headings, and highlights survive re-parsing.
+> Live at [aryanmankame.github.io/reading-app](https://aryanmankame.github.io/reading-app/).
 
 **Live web build:** https://aryanmankame.github.io/reading-app/ (deployed from `main` by CI).
 
@@ -19,8 +19,8 @@ offline. One codebase targets the web, Android and iOS.
 
 ```
 crates/
-  reader-core/     Rust: document model, parsing, highlight anchoring (anchor.rs),
-                   search ranking.
+  reader-core/     Rust: document parser (layout/: lines, XY-cut, blocks, ids),
+                   highlight anchoring (anchor.rs), search ranking (M6).
                    No UI, no platform code.
   reader-wasm/     wasm-bindgen wrapper around reader-core for the web.
 apps/
@@ -35,7 +35,7 @@ apps/
     src/demo/          page-turn demo with generated test pages
     src/lib/rpc.ts     typed postMessage RPC used by both workers
 docs/adr/          Architecture Decision Records
-bench/             parser benchmarks (from M4)
+bench/             parser benchmark: 31 real PDFs, hand labels, report in bench/results/
 ```
 
 The UI talks to the core only through `CoreApi`, and to storage only through
@@ -59,6 +59,16 @@ The M0 screen runs a system check: it calls reader-core, makes a UUID v7,
 opens the database, applies migrations, counts visits (reload to see the
 count persist) and probes FTS5.
 
+## Parser benchmark
+
+```sh
+pnpm bench     # downloads the PDFs, extracts, parses, writes bench/results/latest.md
+```
+
+Latest results are in [bench/results/latest.md](bench/results/latest.md):
+reading-order accuracy on hand-labelled pages, pages per second (WebAssembly
+and native), and how many highlights survive a changed parser.
+
 ## Tests
 
 ```sh
@@ -81,8 +91,8 @@ apps (Tauri 2) come after M7.
 | M1 | WebGL page-curl engine, standalone demo | done ([device checklist](docs/m1-device-checklist.md)) |
 | M2 | PDF reader: library, import, curl on real pages, spread, zoom, themes, contents, bookmarks, position | done ([checklist](docs/m2-checklist.md)) |
 | M3 | Annotations: highlight (5 colours), underline, strike-through, notes, notes panel, Markdown export, in-book search | done ([checklist](docs/m3-checklist.md)) |
-| M4 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench, re-anchoring test | next |
-| M5 | EPUB | |
+| M4 | Parsing pipeline: blocks, XY-cut reading order, stable ids, bench, re-anchoring test | done ([checklist](docs/m4-checklist.md)) |
+| M5 | EPUB | next |
 | M6 | Library-wide search with BM25 ranking | |
 | M7 | Polish, performance pass, accessibility | |
 | Mobile | Tauri 2 shell for Android and iOS | after M7 |

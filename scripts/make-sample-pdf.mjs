@@ -9,7 +9,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = join(root, 'apps/app/public/samples/field-guide.pdf');
+// `--no-outline <file>` writes a variant without a table of contents (for
+// testing contents built from detected headings).
+const noOutline = process.argv[2] === '--no-outline';
+const out = noOutline ? join(root, process.argv[3]) : join(root, 'apps/app/public/samples/field-guide.pdf');
 
 const W = 432; // 6 x 9 inch page
 const H = 648;
@@ -185,9 +188,13 @@ chapters.forEach((ch, k) => {
 objects[outlinesNo - 1] =
   `<< /Type /Outlines /First ${itemNos[0]} 0 R /Last ${itemNos.at(-1)} 0 R /Count ${chapters.length} >>`;
 objects[pagesNo - 1] = `<< /Type /Pages /Kids [${pageNos.map((n) => `${n} 0 R`).join(' ')}] /Count ${PAGES} >>`;
-objects[catalogNo - 1] = `<< /Type /Catalog /Pages ${pagesNo} 0 R /Outlines ${outlinesNo} 0 R /PageMode /UseOutlines >>`;
+objects[catalogNo - 1] = noOutline
+  ? `<< /Type /Catalog /Pages ${pagesNo} 0 R >>`
+  : `<< /Type /Catalog /Pages ${pagesNo} 0 R /Outlines ${outlinesNo} 0 R /PageMode /UseOutlines >>`;
 const infoNo = add(
-  '<< /Title (A Short Field Guide to Reading Technical Books) /Author (Reader Sample Press) /Producer (reading-app sample generator) >>',
+  noOutline
+    ? '<< /Title (A Short Field Guide, no outline) /Author (Reader Sample Press) /Producer (reading-app sample generator) >>'
+    : '<< /Title (A Short Field Guide to Reading Technical Books) /Author (Reader Sample Press) /Producer (reading-app sample generator) >>',
 );
 
 let pdf = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';

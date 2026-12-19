@@ -19,3 +19,5 @@ decision, consequences. Superseded records stay, marked as such.
 | [0012](0012-spread-layout-and-page-themes.md) | Two-page spread and page themes | Accepted |
 | [0013](0013-highlight-anchoring.md) | Highlight anchors that never get lost | Accepted |
 | [0014](0014-selection-and-annotation-rendering.md) | Text selection and drawing annotations | Accepted |
+| [0015](0015-parsing-pipeline.md) | Document parsing pipeline (rules first) | Accepted |
+| [0016](0016-parser-benchmark.md) | Parser benchmark | Accepted |

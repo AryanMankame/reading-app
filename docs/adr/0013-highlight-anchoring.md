@@ -21,6 +21,8 @@ Store several selectors at once, following the W3C Web Annotation model
 **Re-anchoring** runs when a book opens (`reader/reanchor.ts`, using
 `reader_core::find_quote`), per page piece:
 
+0. **Block** (from M4): the block with the stored stable id still holds the
+   text at the stored offsets inside it.
 1. **Offsets**: the stored offsets still contain exactly the stored text: done.
 2. **Exact quote with context**: every exact occurrence on the page is scored
    by how much of the stored prefix/suffix matches around it and how close it
@@ -37,9 +39,13 @@ Moved highlights get new offsets and rectangles and are saved.
 are UTF-16, and the Rust side takes `&[u16]`, so an offset means the same
 thing everywhere (a test covers an emoji before the quote).
 
+Since M4 the exact-quote step also matches when only whitespace differs
+(a line break that became a space, a space inside a formula), comparing the
+texts with whitespace removed and mapping back to the original offsets.
+
 ## Consequences
-- With the same file (same hash) step 1 always succeeds, so opening a book
+- With the same file and parser, step 0 or 1 succeeds, so opening a book
   costs one page-text extraction per annotated page.
-- M4 adds the block selector as step 0 and the test from the brief:
-  re-parse the benchmark books with a changed parser and report the share
-  of highlights re-found.
+- Highlights made before the parser (M3, PDF.js text order) move to the
+  parser's order on first open via the quote steps.
+- The re-anchoring test from the brief is part of the benchmark (ADR 0016).
