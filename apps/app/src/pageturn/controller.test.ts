@@ -219,3 +219,30 @@ describe('TurnController', () => {
     expect(s.events).toEqual(['cancelled:forward']);
   });
 });
+
+describe('TurnController, direction by motion (swipe up)', () => {
+  it('turns forward when the finger moves towards the spine, wherever it starts', () => {
+    const s = setup('slide');
+    s.c.setDirectionByMotion(true);
+    s.drag(150, 200, 20, 200, 200, true, 'left'); // starts on the "back" half
+    s.settle();
+    expect(s.events).toEqual(['turned:forward']);
+  });
+
+  it('turns back when the finger moves away from the spine', () => {
+    const s = setup('slide');
+    s.c.setDirectionByMotion(true);
+    s.drag(250, 200, 380, 200, 200, true, 'right'); // starts on the "forward" half
+    s.settle();
+    expect(s.events).toEqual(['turned:back']);
+  });
+
+  it('slides the page along the turn axis while dragging', () => {
+    const s = setup('slide');
+    s.c.setDirectionByMotion(true);
+    s.drag(300, 200, 200, 200, 120, false);
+    const f = s.frames.at(-1)!;
+    expect(f.kind).toBe('slide');
+    expect(f.kind === 'slide' && f.offset).toBeLessThan(0);
+  });
+});

@@ -22,7 +22,8 @@ uniform int uMode;     // 1 curl, 2 slide
 uniform vec2 uAxis;    // a point on the cylinder axis
 uniform vec2 uN;       // unit normal of the axis, pointing into the lifted part
 uniform float uR;      // cylinder radius
-uniform float uSlide;  // slide offset in x
+uniform float uSlide;  // slide offset along the turn axis
+uniform int uVertical; // 1: pages slide up and down (swipe up)
 uniform float uSegments;
 uniform vec4 uRange;   // sMin, sMax, tMin, tMax of the page in (s, t) coordinates
 
@@ -63,7 +64,8 @@ void main() {
       P = vec3(foot - uN * (s - halfTurn), 2.0 * uR + 0.5);
     }
   } else if (uMode == 2) {
-    P.x += uSlide;
+    if (uVertical == 1) P.y += uSlide;
+    else P.x += uSlide;
   }
 
   vUV = X / uPage;

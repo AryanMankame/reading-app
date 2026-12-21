@@ -31,3 +31,5 @@ are never proposed again unless the user brings them back.
 | 2026-12-19 | Reader controls hide 4 s after a book opens unless used | With trimmed, full-screen pages the bars covered text on wide screens | Done |
 | 2026-12-19 | Margins are trimmed by default, from the parser's block boxes, one crop per book | Bigger text, true full-screen paper; uniform so text size does not jump | Done; "Full page" in Reading settings |
 | 2026-12-19 | Sort and grid/list move into the Display menu on phones under 560px | They overflowed the tabs row | Done |
+| 2026-12-21 | Reading setting: "Turn left" (current) or "Swipe up" (Shorts-style, one page, slides vertically); "Scroll" (continuous) comes next | User asked for a scroll-up option for people used to Shorts; chose both paged and continuous | Swipe up done |
+| 2026-12-21 | Swipe up reuses the page engine: the finger's coordinates are turned a quarter, direction comes from the swipe's motion; Curl falls back to Slide; one page across | Smallest change to proven code | Done |

@@ -105,7 +105,8 @@ export class CssRenderer implements Renderer {
     this.paint(this.sheet, roles.sheet);
     this.sheet.style.transformOrigin = flip ? '100% 50%' : '0 50%';
     if (frame.kind === 'slide') {
-      this.sheet.style.transform = `translateX(${(flip ? -1 : 1) * frame.offset}px)`;
+      const vertical = o.axis === 'vertical' && !spread;
+      this.sheet.style.transform = vertical ? `translateY(${frame.offset}px)` : `translateX(${(flip ? -1 : 1) * frame.offset}px)`;
       this.shade.style.background = 'none';
       return;
     }

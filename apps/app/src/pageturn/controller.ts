@@ -92,6 +92,8 @@ export class TurnController {
   private lastP: Vec2 | undefined;
 
   private layout: Layout = 'single';
+  /** Decide forward/back by which way the finger moves, not where it starts (vertical swipes). */
+  private dirByMotion = false;
 
   constructor(
     private page: PageSize,
@@ -107,6 +109,10 @@ export class TurnController {
 
   setLayout(layout: Layout): void {
     this.layout = layout;
+  }
+
+  setDirectionByMotion(on: boolean): void {
+    this.dirByMotion = on;
   }
 
   setMode(mode: TurnMode): void {
@@ -154,7 +160,8 @@ export class TurnController {
     if (ph.name === 'pressing') {
       this.tracker.add(t, x, y);
       if (Math.hypot(x - ph.x, y - ph.y) < SLOP) return;
-      const dir: Direction = ph.side === 'right' ? 'forward' : 'back';
+      // Forward moves towards the spine (x decreasing in the sheet frame).
+      const dir: Direction = this.dirByMotion ? (x < ph.x ? 'forward' : 'back') : ph.side === 'right' ? 'forward' : 'back';
       // `none` still turns on release (swipe), it just never draws a drag.
       this.phase = this.cb.canTurn(dir) ? this.startDrag(dir, ph) : { name: 'blocked' };
     } else if (ph.name === 'dragging') {

@@ -183,6 +183,7 @@ export class PageTurnEngine {
     this.options = merge(this.options, options);
     this.controller.setLayout(this.options.layout);
     this.controller.setMode(this.effectiveMode());
+    this.controller.setDirectionByMotion(this.vertical);
     this.controller.setPhysics(this.options.physics, this.options.predictionMs);
     if (antialiasBefore !== this.options.antialias) {
       console.info('antialias changes apply when the engine is recreated');
@@ -196,7 +197,7 @@ export class PageTurnEngine {
 
   /** The mode actually used: Curl becomes Slide when the user prefers reduced motion. */
   effectiveMode(): TurnMode {
-    if (this.options.mode === 'curl' && this.motionQuery?.matches) return 'slide';
+    if (this.options.mode === 'curl' && (this.motionQuery?.matches || this.options.axis === 'vertical')) return 'slide';
     return this.options.mode;
   }
 
@@ -285,7 +286,11 @@ export class PageTurnEngine {
     this.renderer.resize(size, this.pixelRatio);
     this.layout = computeLayout(size, this.options.layout, this.options.pageAspect);
     this.controller.setLayout(this.options.layout);
-    this.controller.setPage(this.layout.page);
+    this.controller.setDirectionByMotion(this.vertical);
+    // Vertically the controller works in a frame turned a quarter: its x runs
+    // down the page (so a swipe up moves "towards the spine") and y across.
+    const pg = this.layout.page;
+    this.controller.setPage(this.vertical ? { width: pg.height, height: pg.width } : pg);
     this.requestFrame();
   }
 
@@ -297,8 +302,13 @@ export class PageTurnEngine {
   /** Host coordinates -> the turning sheet's frame (see TurnFrame). */
   private toSheet(p: { x: number; y: number }): { x: number; y: number } {
     const { spineX, top } = this.layout;
+    if (this.vertical) return { x: p.y - top, y: p.x - spineX };
     const mirrored = this.layout.kind === 'spread' && this.gestureSide === 'left';
     return { x: mirrored ? spineX - p.x : p.x - spineX, y: p.y - top };
+  }
+
+  private get vertical(): boolean {
+    return this.options.axis === 'vertical' && this.options.layout === 'single';
   }
 
   private onPointerDown = (e: PointerEvent) => {

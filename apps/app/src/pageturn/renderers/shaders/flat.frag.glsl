@@ -17,7 +17,8 @@ uniform vec2 uN;
 uniform float uR;
 uniform float uLift;        // 0..1, how high the turning page is lifted
 uniform float uShadow;
-uniform float uSlideEdge;   // sheet-frame x of the sliding page's edge
+uniform float uSlideEdge;   // sheet-frame x (y when vertical) of the sliding page's edge
+uniform int uVertical;
 uniform float uGrainAmount;
 
 out vec4 outColor;
@@ -42,7 +43,7 @@ void main() {
     float shade = t < 0.0 ? 1.0 : exp(-t / width);
     color *= 1.0 - uShadow * uLift * shade;
   } else if (uShadowKind == 2) {
-    float t = vXY.x - uSlideEdge;
+    float t = (uVertical == 1 ? vXY.y : vXY.x) - uSlideEdge;
     float shade = t < 0.0 ? 0.0 : exp(-t / 14.0);
     color *= 1.0 - uShadow * 0.6 * shade;
   } else if (uShadowKind == 3) {

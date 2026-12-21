@@ -222,3 +222,42 @@ test('ctrl + scroll (trackpad pinch) zooms on desktop, and the zoomed text is re
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('zoom-layer')).toBeHidden();
 });
+
+test.describe('swipe up', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('swiping up goes to the next page, down goes back; arrow keys follow', async ({ page }) => {
+    await importSample(page);
+    await openBook(page);
+    await showTools(page);
+    await page.getByRole('button', { name: 'Reading settings' }).click();
+    await page.getByRole('button', { name: 'Swipe up', exact: true }).click();
+    await page.getByRole('button', { name: 'Reading settings' }).click();
+    await expect.poll(() => page.evaluate(() => window.__reader!.engine.getOptions().axis)).toBe('vertical');
+
+    const box = (await page.getByTestId('reader-host').boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (fromY: number, toY: number) => {
+      const x = box.x + box.width / 2;
+      const pt = (y: number) => [{ x, y: box.y + y }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(fromY) });
+      for (let i = 1; i <= 8; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(fromY + ((toY - fromY) * i) / 8) });
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForFunction(() => !window.__reader!.engine.busy);
+    };
+
+    await swipe(box.height * 0.75, box.height * 0.2);
+    await expect(pageField(page)).toHaveValue('2');
+    await swipe(box.height * 0.3, box.height * 0.85);
+    await expect(pageField(page)).toHaveValue('1');
+
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(() => !window.__reader!.engine.busy);
+    await expect(pageField(page)).toHaveValue('2');
+    await page.keyboard.press('ArrowUp');
+    await page.waitForFunction(() => !window.__reader!.engine.busy);
+    await expect(pageField(page)).toHaveValue('1');
+  });
+});

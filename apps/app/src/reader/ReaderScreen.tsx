@@ -477,6 +477,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         const aspect = first.width / first.height;
         const engine = new PageTurnEngine(host, {
           mode: getSettings().turnMode,
+          axis: getSettings().flow === 'swipe' ? 'vertical' : 'horizontal',
           look: LOOKS[resolvedTheme()],
           pageAspect: aspect,
           layout: 'single',
@@ -557,10 +558,10 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           const crop = r.current.crop;
           const shown = (first.width * crop.w) / (first.height * crop.h);
           const lay: ReaderLayout =
-            pref === 'auto' ? autoLayout(rect.width, rect.height, shown, doc.pageCount) : pref === 'spread' && doc.pageCount > 1 ? 'spread' : 'single';
+            getSettings().flow === 'swipe' ? 'single' : pref === 'auto' ? autoLayout(rect.width, rect.height, shown, doc.pageCount) : pref === 'spread' && doc.pageCount > 1 ? 'spread' : 'single';
           r.current.layout = lay;
           setLayout(lay);
-          engine.setOptions({ layout: lay, pageAspect: shown });
+          engine.setOptions({ layout: lay, pageAspect: shown, axis: getSettings().flow === 'swipe' ? 'vertical' : 'horizontal' });
           const L = engine.getLayout();
           source.setTarget(L.page.width, Math.min(window.devicePixelRatio || 1, 2));
           r.current.start = viewStart(r.current.start, lay);
@@ -737,7 +738,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   }, [theme, settings.turnMode]);
   useEffect(() => {
     relayoutRef.current();
-  }, [settings.layout]);
+  }, [settings.layout, settings.flow]);
 
   // ------------------------------------------------------------ gestures: selection and zoom
   useEffect(() => {
@@ -973,10 +974,10 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         return;
       }
       if (r.current.zoom?.active || r.current.selection) return;
-      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) {
         e.preventDefault();
         engine.turn('forward');
-      } else if (['ArrowLeft', 'PageUp'].includes(e.key)) {
+      } else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) {
         e.preventDefault();
         engine.turn('back');
       } else if (e.key === 'Home') goTo(0);

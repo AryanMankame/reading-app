@@ -232,7 +232,9 @@ export class WebGLRenderer implements Renderer {
       // Lift rises quickly as the page leaves and fades as it lands.
       gl.uniform1f(u.uLift!, Math.sqrt(Math.sin(Math.PI * Math.min(1, c.progress))));
     } else if (frame?.kind === 'slide') {
-      gl.uniform1f(u.uSlideEdge!, layout.page.width + frame.offset);
+      const vertical = o.axis === 'vertical' && layout.kind === 'single';
+      gl.uniform1i(u.uVertical!, vertical ? 1 : 0);
+      gl.uniform1f(u.uSlideEdge!, (vertical ? layout.page.height : layout.page.width) + frame.offset);
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex(bitmap));
@@ -271,6 +273,7 @@ export class WebGLRenderer implements Renderer {
     gl.uniform2f(s.uN!, n.x, n.y);
     gl.uniform1f(s.uR!, r);
     gl.uniform1f(s.uSlide!, frame.kind === 'slide' ? frame.offset : 0);
+    gl.uniform1i(s.uVertical!, o.axis === 'vertical' && layout.kind === 'single' ? 1 : 0);
     gl.uniform1i(s.uSlideShowBack!, frame.kind === 'slide' && !!back && frame.progress > 0.5 ? 1 : 0);
     gl.uniform1f(s.uSegments!, o.curlSegments);
     // The page's extent in fold coordinates (s along n, t along the axis),

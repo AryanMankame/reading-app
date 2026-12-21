@@ -15,6 +15,8 @@ export interface Settings {
   libraryView: 'grid' | 'list';
   librarySort: 'lastOpened' | 'title' | 'added';
   libraryFilter: 'all' | 'pdf' | 'epub';
+  /** How pages move: turned sideways, or swiped up one at a time. */
+  flow: 'turn' | 'swipe';
   /** Show only the part of the page with content, so the text is bigger. */
   trimMargins: boolean;
 }
@@ -27,6 +29,7 @@ const DEFAULTS: Settings = {
   librarySort: 'lastOpened',
   libraryFilter: 'all',
   trimMargins: true,
+  flow: 'turn',
 };
 
 const KEY = 'settings';

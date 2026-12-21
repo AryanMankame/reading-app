@@ -57,6 +57,11 @@ export interface EngineOptions {
   /** One page, or two side by side turning over the spine. */
   layout: 'single' | 'spread';
   /**
+   * Which way pages move: sideways (turn left), or vertically (swipe up for
+   * the next page). Vertical is single-page and slides (no curl).
+   */
+  axis: 'horizontal' | 'vertical';
+  /**
    * Page width / height. Pages are fitted into the host with margins.
    * null: a single page fills the host exactly.
    */
@@ -110,6 +115,7 @@ export const DARK_LOOK: LookOptions = {
 export const DEFAULT_OPTIONS: EngineOptions = {
   mode: 'curl',
   layout: 'single',
+  axis: 'horizontal',
   pageAspect: null,
   maxPixelRatio: 2,
   curlSegments: 48,
