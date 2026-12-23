@@ -28,6 +28,7 @@ import { PdfPageSource } from './PdfPageSource';
 import { SettingsPanel, TocPanel } from './ReaderPanels';
 import { reanchor, type BlockIndex } from './reanchor';
 import { maskRanges, type SearchHit } from './search';
+import { ScrollView } from './ScrollView';
 import { SearchPanel } from './SearchPanel';
 import { buildSelectors, isEmpty, ordered, type TextPos, type TextRange } from './selection';
 import { autoLayout, nextViewStart, previousViewStart, viewLabel, viewPages, viewStart, type ReaderLayout } from './views';
@@ -132,6 +133,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const theme = useResolvedTheme();
   const wrapRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const gotoRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLDialogElement>(null);
 
@@ -155,6 +157,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const [toast, setToast] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [textsVersion, setTextsVersion] = useState(0);
+  /** Scroll mode: the pages on screen ("3,4"), and a tick that moves the overlays along. */
+  const [visible, setVisible] = useState('');
+  const [scrollTick, setScrollTick] = useState(0);
   const [tocDetected, setTocDetected] = useState(false);
   const [analysis, setAnalysis] = useState<{ done: number; total: number } | null>(null);
 
@@ -164,6 +169,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     doc: null as PdfDocument | null,
     source: null as PdfPageSource | null,
     zoom: null as ZoomLayer | null,
+    scroll: null as ScrollView | null,
     start: 0,
     layout: 'single' as ReaderLayout,
     pageCount: 0,
@@ -211,6 +217,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const viewRects = useCallback((): ViewRect[] => {
     const { engine, start: s, layout: lay, pageCount: n, crop } = r.current;
     if (!engine || !n) return [];
+    const { scroll } = r.current;
+    if (scroll?.active) return scroll.rects().map((v) => ({ ...v, full: fullPageRect(v, crop) }));
     const L = engine.getLayout();
     const pages = viewPages(s, lay, n);
     const make = (page: number, x: number): ViewRect => {
@@ -229,7 +237,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       const rects = viewRects();
       let hit = rects.find((v) => p.x >= v.x && p.x <= v.x + v.w && p.y >= v.y && p.y <= v.y + v.h);
       if (!hit && nearest && rects.length) {
-        hit = rects.reduce((a, b) => (Math.abs(p.x - (a.x + a.w / 2)) < Math.abs(p.x - (b.x + b.w / 2)) ? a : b));
+        const away = (v: ViewRect) => Math.hypot(p.x - (v.x + v.w / 2), Math.max(v.y - p.y, 0, p.y - v.y - v.h));
+        hit = rects.reduce((a, b) => (away(a) <= away(b) ? a : b));
       }
       return hit ? { page: hit.page, fx: (p.x - hit.full.x) / hit.full.w, fy: (p.y - hit.full.y) / hit.full.h } : null;
     },
@@ -264,6 +273,15 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const refresh = useCallback(() => {
     const { engine, source, start: s, layout: lay, pageCount: n } = r.current;
     if (!engine || !source || n === 0) return;
+    const { scroll } = r.current;
+    if (scroll?.active) {
+      const pages = scroll.visible;
+      source.setCenter(pages, 2);
+      scroll.draw((p) => source.peek(p), resolvedTheme());
+      setVisible(pages.join());
+      setStart(s);
+      return;
+    }
     const toView = (st: number) => viewPages(st, lay, n).map((p) => (p === null ? null : (source.peek(p) ?? null)));
     const next = nextViewStart(s, lay, n);
     const prev = previousViewStart(s, lay);
@@ -304,12 +322,15 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   }, []);
 
   const goTo = useCallback(
-    (page: number) => {
+    (page: number, spot?: { y: number }) => {
       const n = r.current.pageCount;
       if (!n) return;
       if (r.current.zoom?.active) exitZoom();
       clearSelection();
       r.current.start = viewStart(Math.min(n - 1, Math.max(0, page)), r.current.layout);
+      const { scroll, crop } = r.current;
+      // `spot` is a height on the whole page (0..1): a page can be taller than the screen.
+      if (scroll?.active) scroll.jump(r.current.start, spot ? (spot.y - crop.y) / crop.h : 0, !!spot);
       refresh();
       savePosition();
     },
@@ -321,7 +342,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     (point: { x: number; y: number }) => {
       const { engine, source, zoom } = r.current;
       if (!engine || !source || !zoom || zoom.active) return null;
-      const v = viewRects().find((x) => point.x >= x.x && point.x <= x.x + x.w) ?? viewRects().at(-1);
+      const rects = viewRects();
+      const v = rects.find((x) => point.x >= x.x && point.x <= x.x + x.w && point.y >= x.y && point.y <= x.y + x.h) ?? rects.at(-1);
       if (!v) return null;
       clearSelection();
       engine.setInteractive(false);
@@ -506,7 +528,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           paintDecorations(ctx, decorations, pt.width * scale, pt.height * scale, ox, oy);
           return createImageBitmap(canvas);
         });
-        Object.assign(r.current, { engine, doc, source, zoom, textSource, pageCount: doc.pageCount, start: pos?.page ?? 0 });
+        const scroll = new ScrollView(scrollRef.current!);
+        Object.assign(r.current, { scroll, engine, doc, source, zoom, textSource, pageCount: doc.pageCount, start: pos?.page ?? 0 });
         window.__reader = {
           engine,
           page: () => r.current.start,
@@ -552,18 +575,35 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           }),
         );
 
+        let shownPages = '';
+        scroll.onScroll = (byUser) => {
+          const page = scroll.page;
+          const pages = scroll.visible.join();
+          if (page !== r.current.start || pages !== shownPages) {
+            shownPages = pages;
+            r.current.start = page;
+            refresh();
+            savePosition();
+          }
+          if (byUser) setChrome(false);
+          if (r.current.selection || menuRef.current || flashRef.current) setScrollTick((t) => t + 1);
+        };
+
         const relayout = () => {
           const rect = host.getBoundingClientRect();
           const pref = getSettings().layout;
           const crop = r.current.crop;
           const shown = (first.width * crop.w) / (first.height * crop.h);
           const lay: ReaderLayout =
-            getSettings().flow === 'swipe' ? 'single' : pref === 'auto' ? autoLayout(rect.width, rect.height, shown, doc.pageCount) : pref === 'spread' && doc.pageCount > 1 ? 'spread' : 'single';
+            getSettings().flow !== 'turn' ? 'single' : pref === 'auto' ? autoLayout(rect.width, rect.height, shown, doc.pageCount) : pref === 'spread' && doc.pageCount > 1 ? 'spread' : 'single';
           r.current.layout = lay;
           setLayout(lay);
           engine.setOptions({ layout: lay, pageAspect: shown, axis: getSettings().flow === 'swipe' ? 'vertical' : 'horizontal' });
-          const L = engine.getLayout();
-          source.setTarget(L.page.width, Math.min(window.devicePixelRatio || 1, 2));
+          const scrolling = getSettings().flow === 'scroll';
+          if (scrolling) scroll.show(shown, doc.pageCount, r.current.start);
+          else if (scroll.active) scroll.hide();
+          host.style.visibility = scrolling ? 'hidden' : '';
+          source.setTarget(scrolling ? scroll.pageWidth : engine.getLayout().page.width, Math.min(window.devicePixelRatio || 1, 2));
           r.current.start = viewStart(r.current.start, lay);
           if (r.current.zoom?.active) exitZoomRef.current();
           clearSelectionRef.current();
@@ -660,6 +700,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       engine?.destroy();
       source?.dispose();
       zoom?.destroy();
+      r.current.scroll?.destroy();
+      r.current.scroll = null;
       doc?.destroy();
       r.current.engine = null;
       r.current.source = null;
@@ -715,7 +757,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     const textSource = r.current.textSource;
     if (!textSource || !pageCount) return;
     let alive = true;
-    const pages = viewPages(start, layout, pageCount).filter((p): p is number => p !== null);
+    const pages = visible && r.current.scroll?.active ? visible.split(',').map(Number) : viewPages(start, layout, pageCount).filter((p): p is number => p !== null);
     for (const p of pages) {
       if (r.current.texts.has(p)) continue;
       void textSource.pageText(p).then((t) => {
@@ -729,13 +771,14 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     return () => {
       alive = false;
     };
-  }, [start, layout, pageCount]);
+  }, [start, layout, pageCount, visible]);
 
   // Theme and turn style follow the settings live.
   useEffect(() => {
     r.current.engine?.setOptions({ look: LOOKS[theme], mode: settings.turnMode });
     if (r.current.zoom?.active) r.current.zoom.el.style.filter = ZOOM_CSS_FILTER[theme];
-  }, [theme, settings.turnMode]);
+    if (r.current.scroll?.active) refresh(); // its pages are painted in the theme's colours
+  }, [theme, settings.turnMode, refresh]);
   useEffect(() => {
     relayoutRef.current();
   }, [settings.layout, settings.flow]);
@@ -752,6 +795,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     // Text selection in progress (mouse drag, or touch after a long press).
     let sel: { pointerId: number; anchor: TextPos; word: TextRange | null; down: { x: number; y: number }; moved: boolean } | null = null;
     let press: { pointerId: number; at: { x: number; y: number }; timer: number } | null = null;
+    // Scroll mode has no page-turn engine to report taps.
+    let tap: { pointerId: number; at: { x: number; y: number }; t: number } | null = null;
 
     const local = (e: PointerEvent) => {
       const b = wrap.getBoundingClientRect();
@@ -806,6 +851,10 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       }
 
       pointers.set(e.pointerId, p);
+      const scroll = r.current.scroll;
+      // A touch that stops a fling is not a tap.
+      const still = performance.now() - (scroll?.movedAt ?? 0) > 120;
+      tap = scroll?.active && !zoom?.active && pointers.size === 1 && e.button === 0 && still ? { pointerId: e.pointerId, at: p, t: e.timeStamp } : null;
       if (zoom && !zoom.active && pointers.size === 2) {
         // Second finger down: this is a pinch, not a page turn or a selection.
         cancelPress();
@@ -889,6 +938,12 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         setMenu({ kind: 'selection' });
         return;
       }
+      if (tap?.pointerId === e.pointerId) {
+        const p = local(e);
+        const isTap = e.type === 'pointerup' && e.timeStamp - tap.t < 300 && Math.hypot(p.x - tap.at.x, p.y - tap.at.y) < 8;
+        tap = null;
+        if (isTap) centerTapRef.current(p);
+      }
       if (!pointers.delete(e.pointerId)) return;
       const zoom = r.current.zoom;
       if (!zoom?.active) return;
@@ -915,6 +970,12 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       else zoom.settle();
     };
 
+    // In Scroll mode the browser scrolls on touch; hold it back while the
+    // finger is selecting text or pinching.
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.cancelable && (sel || r.current.zoom?.active || e.touches.length > 1)) e.preventDefault();
+    };
+
     const onWheel = (e: WheelEvent) => {
       const zoom = r.current.zoom;
       if (!zoom) return;
@@ -938,6 +999,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     wrap.addEventListener('pointerup', onUp, true);
     wrap.addEventListener('pointercancel', onUp, true);
     wrap.addEventListener('wheel', onWheel, { passive: false });
+    scrollRef.current?.addEventListener('touchmove', onTouchMove, { passive: false });
+    const scrollEl = scrollRef.current;
     return () => {
       cancelPress();
       wrap.removeEventListener('pointerdown', onDown, true);
@@ -945,6 +1008,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       wrap.removeEventListener('pointerup', onUp, true);
       wrap.removeEventListener('pointercancel', onUp, true);
       wrap.removeEventListener('wheel', onWheel);
+      scrollEl?.removeEventListener('touchmove', onTouchMove);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -954,6 +1018,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   toPageRef.current = toPage;
   const menuRef = useRef(menu);
   menuRef.current = menu;
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
 
   // ------------------------------------------------------------ keyboard
   useEffect(() => {
@@ -974,7 +1040,16 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         return;
       }
       if (r.current.zoom?.active || r.current.selection) return;
-      if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) {
+      const scroll = r.current.scroll;
+      const step = { ArrowDown: 80, ArrowUp: -80, ArrowRight: 'screen', PageDown: 'screen', ' ': e.shiftKey ? '-screen' : 'screen', ArrowLeft: '-screen', PageUp: '-screen' }[e.key] as
+        | number
+        | 'screen'
+        | '-screen'
+        | undefined;
+      if (scroll?.active && step !== undefined) {
+        e.preventDefault();
+        scroll.scrollBy(step);
+      } else if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) {
         e.preventDefault();
         engine.turn('forward');
       } else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) {
@@ -1028,6 +1103,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   // Rectangles of the live selection and of a search result, in host coordinates.
   const overlay = useMemo(() => {
     void textsVersion;
+    void scrollTick;
     const out: { sel: Box[]; flash: Box[] } = { sel: [], flash: [] };
     if (selection) {
       for (let p = selection.start.page; p <= selection.end.page; p++) {
@@ -1043,7 +1119,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       if (t) out.flash = toHost(flash.page, rangeRects(t, flash.start, flash.end));
     }
     return out;
-  }, [selection, flash, textsVersion, start, layout, toHost]);
+  }, [selection, flash, textsVersion, scrollTick, visible, start, layout, toHost]);
 
   const menuHighlight = menu?.kind === 'highlight' ? highlights.find((h) => h.id === menu.id) ?? null : null;
   const menuAt = useMemo(() => {
@@ -1086,6 +1162,13 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
 
   const pickSearchHit = (hit: SearchHit) => {
     goTo(hit.page);
+    if (r.current.scroll?.active) {
+      // The match may be below the fold: bring its line into view.
+      void r.current.textSource?.pageText(hit.page).then((t) => {
+        const line = rangeRects(t, hit.start, hit.end)[0];
+        if (line) goTo(hit.page, { y: line.y });
+      });
+    }
     setPanel(null);
     setFlash({ page: hit.page, start: hit.start, end: hit.end });
     window.setTimeout(() => setFlash((f) => (f && f.page === hit.page && f.start === hit.start ? null : f)), 4000);
@@ -1120,6 +1203,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   return (
     <div className={`reader ${chrome ? 'show-chrome' : ''}`} ref={wrapRef}>
       <div className="reader-host" ref={hostRef} data-testid="reader-host" aria-label={book ? `${book.title}, ${label}` : 'Loading'} role="img" />
+      <div className="scroll-view" ref={scrollRef} hidden data-testid="scroll-view" aria-label={book ? `${book.title}, ${label}` : 'Loading'} role="img" />
 
       <div className="sel-layer" aria-hidden="true">
         {overlay.sel.map((b, i) => (
@@ -1225,7 +1309,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
             <Icon name={bookmarkHere ? 'bookmarkFilled' : 'bookmark'} />
           </button>
           <span className="dock-sep" aria-hidden="true" />
-          {pageCount > 0 && <PageField value={label.split(' / ')[0] ?? ''} pageCount={pageCount} onGo={goTo} inputRef={gotoRef} />}
+          {pageCount > 0 && <PageField value={label.split(' / ')[0] ?? ''} pageCount={pageCount} onGo={(p) => goTo(p)} inputRef={gotoRef} />}
         </div>
       </footer>
 
@@ -1258,7 +1342,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           chapterOf={chapterOf}
           onGo={(h) => {
             const piece = h.selectors.pieces[0];
-            goTo(h.page);
+            const line = piece?.rects[0];
+            if (line) goTo(h.page, { y: line.y });
+            else goTo(h.page);
             setPanel(null);
             if (piece && !h.orphaned) setFlash({ page: piece.page, start: piece.start, end: piece.end });
           }}

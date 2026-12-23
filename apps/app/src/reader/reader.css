@@ -12,6 +12,28 @@
   position: absolute;
   inset: 0;
 }
+/* Scroll mode: the browser scrolls; sideways and pinch stay with the reader. */
+.scroll-view {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  background: var(--paper);
+}
+.scroll-view::-webkit-scrollbar {
+  display: none; /* the progress line along the bottom does its job */
+}
+.scroll-content {
+  position: relative;
+}
+.scroll-page {
+  position: absolute;
+  background: var(--paper);
+  box-shadow: 0 9px 0 -8px var(--rule); /* a hairline between pages */
+}
 .zoom-layer {
   position: absolute;
   inset: 0;

@@ -21,3 +21,4 @@ decision, consequences. Superseded records stay, marked as such.
 | [0014](0014-selection-and-annotation-rendering.md) | Text selection and drawing annotations | Accepted |
 | [0015](0015-parsing-pipeline.md) | Document parsing pipeline (rules first) | Accepted |
 | [0016](0016-parser-benchmark.md) | Parser benchmark | Accepted |
+| [0017](0017-reading-modes.md) | Reading modes: turn left, swipe up, scroll | Accepted |

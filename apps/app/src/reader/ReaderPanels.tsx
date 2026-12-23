@@ -172,7 +172,12 @@ export function SettingsPanel(props: {
         >
           Swipe up
         </button>
+        <button type="button" aria-pressed={settings.flow === 'scroll'} onClick={() => set('flow', 'scroll')}>
+          Scroll
+        </button>
       </div>
+      {settings.flow !== 'scroll' && (
+        <>
       <h2>Page turn</h2>
       <div className="seg" role="group" aria-label="Page turn">
         {(["curl", "slide", "none"] as const).map((m) => (
@@ -199,6 +204,8 @@ export function SettingsPanel(props: {
           Your device asks for reduced motion, so pages slide instead of
           curling.
         </p>
+      )}
+        </>
       )}
       <h2>Margins</h2>
       <div className="seg" role="group" aria-label="Margins">
