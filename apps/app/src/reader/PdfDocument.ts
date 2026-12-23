@@ -18,13 +18,6 @@ import rendererUrl from 'pdfjs-dist/build/pdf.renderer.min.mjs?url';
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 pdfjs.GlobalWorkerOptions.rendererSrc = rendererUrl;
 
-export interface TocItem {
-  title: string;
-  /** Zero-based page index, or null if the target could not be resolved. */
-  page: number | null;
-  children: TocItem[];
-}
-
 export interface PdfInfo {
   title: string | null;
   authors: string[];
@@ -32,6 +25,7 @@ export interface PdfInfo {
 
 import type { PageInput } from '../core-bridge/generated/PageInput';
 import { extractPage } from './extract';
+import type { BookDocument, TocItem } from './BookDocument';
 import { FULL_PAGE, type Crop } from './crop';
 
 /**
@@ -70,7 +64,7 @@ export class PdfPasswordError extends Error {
   }
 }
 
-export class PdfDocument {
+export class PdfDocument implements BookDocument {
   private sizes = new Map<number, { width: number; height: number }>();
   /** Whether the last render ran in the renderer worker (shown in the debug overlay). */
   lastRenderInWorker = false;

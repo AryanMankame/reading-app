@@ -4,13 +4,14 @@
  * Running the core off the main thread keeps the UI (and later the page-curl
  * animation) smooth even while the core parses a 1,000-page book.
  */
-import init, { Analyzer, coreInfo, findQuote, hello, layoutPage, uuidV7 } from './wasm-pkg/reader_wasm.js';
-import { serveRpc } from '../lib/rpc';
+import init, { Analyzer, coreInfo, EpubFile, findQuote, hello, layoutPage, uuidV7 } from './wasm-pkg/reader_wasm.js';
+import { serveRpc, withTransfer } from '../lib/rpc';
 import type { CoreInfo } from './generated/CoreInfo';
 import type { Greeting } from './generated/Greeting';
 import type { QuoteMatch } from './generated/QuoteMatch';
 import type { QuoteQuery } from './CoreApi';
 import type { DocumentModel } from './generated/DocumentModel';
+import type { EpubBook } from './generated/EpubBook';
 import type { PageInput } from './generated/PageInput';
 import type { PageLayout } from './generated/PageLayout';
 
@@ -27,6 +28,8 @@ const ID_RANDOM_BYTES = 10;
 // Book analyses in progress, by id (one per open book, normally).
 const analyses = new Map<number, Analyzer>();
 let nextAnalysis = 1;
+// Open EPUBs, kept for their images.
+const epubs = new Map<number, EpubFile>();
 
 const handlers = {
   coreInfo: (): CoreInfo => JSON.parse(coreInfo()) as CoreInfo,
@@ -62,6 +65,26 @@ const handlers = {
   analysisCancel: (id: number): void => {
     analyses.get(id)?.free();
     analyses.delete(id);
+  },
+  epubOpen: (bytes: ArrayBuffer): { id: number; book: EpubBook } => {
+    const file = new EpubFile(new Uint8Array(bytes));
+    try {
+      const book = JSON.parse(file.book()) as EpubBook;
+      const id = nextAnalysis++;
+      epubs.set(id, file);
+      return { id, book };
+    } catch (err) {
+      file.free();
+      throw err;
+    }
+  },
+  epubResource: (id: number, path: string): Uint8Array | null => {
+    const data = epubs.get(id)?.resource(path);
+    return data ? withTransfer(data, [data.buffer]) : null;
+  },
+  epubClose: (id: number): void => {
+    epubs.get(id)?.free();
+    epubs.delete(id);
   },
 };
 

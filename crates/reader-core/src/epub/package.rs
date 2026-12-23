@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::content::{self, RawBlock};
 use super::css::Sheet;
+use super::image;
 use super::types::*;
 use super::xml::{self, Element};
 use super::zip::Zip;
@@ -216,7 +217,8 @@ impl Epub {
             chapters.push((item.path.clone(), content::blocks(body, &sheet, &link)));
         }
 
-        let (blocks, anchors) = number_blocks(chapters);
+        let (mut blocks, anchors) = number_blocks(chapters);
+        self.measure_images(&mut blocks);
         if blocks.is_empty() {
             return Err(EpubError::Damaged("it has no readable text".into()));
         }
@@ -272,6 +274,19 @@ impl Epub {
             anchors,
             warnings,
         })
+    }
+
+    /// Natural sizes, from the first part of each file: layout needs them
+    /// before any picture is decoded.
+    fn measure_images(&self, blocks: &mut [EpubBlock]) {
+        let mut known: HashMap<String, (u32, u32)> = HashMap::new();
+        for i in blocks.iter_mut().flat_map(|b| &mut b.images) {
+            let size = known.entry(i.href.clone()).or_insert_with(|| {
+                let head = self.zip.read_start(&i.href, 256 * 1024);
+                head.and_then(|h| image::size(&h)).unwrap_or((0, 0))
+            });
+            (i.width, i.height) = *size;
+        }
     }
 
     /// The chapter's stylesheets and <style> elements, as one sheet.
@@ -366,6 +381,8 @@ fn picture(path: &str) -> RawBlock {
             at: 0,
             href: path.into(),
             alt: String::new(),
+            width: 0,
+            height: 0,
         }],
         ..RawBlock::default()
     }

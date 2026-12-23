@@ -1,6 +1,6 @@
 # 0018: EPUB: own parser, and how a page becomes a texture
 
-**Status:** parser accepted; texture choice proposed (way B)
+**Status:** accepted (way B)
 
 ## Parser
 `reader-core/src/epub` reads the zip and XHTML into `EpubBlock`s: the same
@@ -44,5 +44,5 @@ both ways (342x760 pt page, 2x, Geist 18, headless Chromium).
 Limits: Chromium only (Safari and Firefox were not measured); A was given
 60k characters at a time, B whole books.
 
-**Proposal: B.** Faster, works with our bitmaps, and we know where every
+**Decision: B.** Faster, works with our bitmaps, and we know where every
 letter is, which selection and highlights depend on.

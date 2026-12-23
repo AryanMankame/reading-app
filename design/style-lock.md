@@ -80,3 +80,10 @@ scale 0.97. Reduced motion keeps fades only.
 
 ## Voice
 Plain, short, sentence case, typographic punctuation (… “ ” – —).
+
+## EPUB pages
+- Reading fonts: Literata Variable (default), Geist Variable; code in Geist
+  Mono at 0.8. Sizes 14 to 32, default 19. Spacing 1.35 / 1.55 / 1.8.
+- Headings 650, 1.7 / 1.42 / 1.22 / 1.1 of the text; captions and notes
+  0.86 in #4a4a4d; links #2438d6; code on #f3f3f1; table rules #c9c9c5.
+  Drawn dark on white; themes recolour the page as they do PDFs.

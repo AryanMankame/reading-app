@@ -48,9 +48,12 @@ export class ScrollView {
     el.addEventListener('pointerdown', this.stopGlide, { passive: true });
   }
 
-  /** Lay the book out for the current window, keeping the reading place. */
-  show(aspect: number, pageCount: number, startPage: number): void {
-    const spot = this.active ? anchorAt(this.layout, this.el.scrollTop) : null;
+  /**
+   * Lay the book out for the current window, keeping the reading place.
+   * `restart`: the pages themselves are new, so go to `startPage`.
+   */
+  show(aspect: number, pageCount: number, startPage: number, restart = false): void {
+    const spot = this.active && !restart ? anchorAt(this.layout, this.el.scrollTop) : null;
     this.active = true;
     this.el.hidden = false;
     this.layout = scrollLayout(this.el.clientWidth || 1, this.el.clientHeight || 1, aspect, pageCount);
@@ -91,7 +94,6 @@ export class ScrollView {
     this.el.style.overflowY = 'hidden';
     void this.el.scrollTop;
     this.el.style.overflowY = '';
-    if (Math.abs(top - this.el.scrollTop) < 1) return;
     this.el.scrollTop = top;
     this.jumpedTo = this.el.scrollTop;
   }

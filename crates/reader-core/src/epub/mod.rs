@@ -11,6 +11,7 @@
 
 mod content;
 mod css;
+mod image;
 mod package;
 pub mod types;
 mod xml;

@@ -6,7 +6,7 @@
  */
 import type { CoreApi, DocumentModel } from '../core-bridge/CoreApi';
 import type { Block } from '../core-bridge/generated/Block';
-import type { TocItem } from './PdfDocument';
+import type { TocItem } from './BookDocument';
 import type { PdfDocument } from './PdfDocument';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

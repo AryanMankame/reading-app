@@ -19,6 +19,11 @@ export interface Settings {
   flow: 'turn' | 'swipe' | 'scroll';
   /** Show only the part of the page with content, so the text is bigger. */
   trimMargins: boolean;
+  /** Text of EPUBs (PDF pages are fixed). */
+  fontFamily: 'literata' | 'geist';
+  fontSize: number;
+  lineSpacing: 'tight' | 'normal' | 'loose';
+  textMargins: 'narrow' | 'normal' | 'wide';
 }
 
 const DEFAULTS: Settings = {
@@ -30,6 +35,10 @@ const DEFAULTS: Settings = {
   libraryFilter: 'all',
   trimMargins: true,
   flow: 'turn',
+  fontFamily: 'literata',
+  fontSize: 19,
+  lineSpacing: 'normal',
+  textMargins: 'normal',
 };
 
 const KEY = 'settings';

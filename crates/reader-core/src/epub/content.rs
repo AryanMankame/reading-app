@@ -287,6 +287,8 @@ impl Walker<'_> {
             at,
             href: href.unwrap_or_default(),
             alt,
+            width: 0,
+            height: 0,
         });
     }
 

@@ -1,6 +1,6 @@
 # Reader — project instructions
 
-A local-first reader for technical PDFs (EPUB next). Web first; Android/iOS
+A local-first reader for technical PDFs and EPUBs. Web first; Android/iOS
 (Tauri 2) after M7. Architecture, ADRs and the roadmap are in README.md and
 docs/adr/.
 

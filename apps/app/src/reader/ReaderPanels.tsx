@@ -1,8 +1,9 @@
 import { Icon } from "../app/icons";
 import { useState, useSyncExternalStore } from "react";
+import { FONTS, MAX_SIZE, MIN_SIZE } from "../epub/pageStyle";
 import type { Settings } from "../app/settings";
 import type { Bookmark } from "../library/BookStore";
-import type { TocItem } from "./PdfDocument";
+import type { TocItem } from "./BookDocument";
 
 /** The PDF's table of contents and the book's bookmarks. */
 export function TocPanel(props: {
@@ -52,7 +53,7 @@ export function TocPanel(props: {
           </>
         ) : (
           <p className="muted">
-            This PDF has no table of contents, and no headings were found in its
+            This book has no table of contents, and no headings were found in its
             text (yet).
           </p>
         )
@@ -81,7 +82,7 @@ export function TocPanel(props: {
         </ul>
       ) : (
         <p className="muted">
-          No bookmarks yet. Tap ☆ at the top to bookmark the page you are on.
+          No bookmarks yet. Tap the bookmark button below to bookmark the page you are on.
         </p>
       )}
     </aside>
@@ -138,6 +139,8 @@ function useReducedMotion(): boolean {
 export function SettingsPanel(props: {
   settings: Settings;
   set: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+  /** EPUBs have type settings; PDF pages can only be trimmed. */
+  epub: boolean;
 }) {
   const { settings, set } = props;
   const reduced = useReducedMotion();
@@ -156,6 +159,7 @@ export function SettingsPanel(props: {
           </button>
         ))}
       </div>
+      {props.epub && <TypeSettings settings={settings} set={set} />}
       <h2>Reading</h2>
       <div className="seg" role="group" aria-label="Reading">
         <button
@@ -207,6 +211,8 @@ export function SettingsPanel(props: {
       )}
         </>
       )}
+      {!props.epub && (
+        <>
       <h2>Margins</h2>
       <div className="seg" role="group" aria-label="Margins">
         <button
@@ -224,6 +230,8 @@ export function SettingsPanel(props: {
           Full page
         </button>
       </div>
+        </>
+      )}
       {settings.flow === "turn" && (
         <>
           <h2>Pages</h2>
@@ -263,5 +271,65 @@ export function SettingsPanel(props: {
         </dl>
       </details>
     </aside>
+  );
+}
+
+/** Font, size, spacing and margins of an EPUB. */
+function TypeSettings(props: {
+  settings: Settings;
+  set: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+}) {
+  const { settings, set } = props;
+  const size = settings.fontSize;
+  const choice = <K extends "fontFamily" | "lineSpacing" | "textMargins">(
+    key: K,
+    label: string,
+    options: readonly (readonly [Settings[K], string])[],
+  ) => (
+    <>
+      <h2>{label}</h2>
+      <div className="seg" role="group" aria-label={label}>
+        {options.map(([v, name]) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={settings[key] === v}
+            style={key === "fontFamily" ? { fontFamily: FONTS[v as keyof typeof FONTS].css } : undefined}
+            onClick={() => set(key, v)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+  return (
+    <>
+      <h2>Text size</h2>
+      <div className="stepper" role="group" aria-label="Text size">
+        <button
+          type="button"
+          className="btn smaller"
+          aria-label="Smaller text"
+          disabled={size <= MIN_SIZE}
+          onClick={() => set("fontSize", Math.max(MIN_SIZE, size - 1))}
+        >
+          A
+        </button>
+        <output aria-live="polite">{size}</output>
+        <button
+          type="button"
+          className="btn larger"
+          aria-label="Larger text"
+          disabled={size >= MAX_SIZE}
+          onClick={() => set("fontSize", Math.min(MAX_SIZE, size + 1))}
+        >
+          A
+        </button>
+      </div>
+      {choice("fontFamily", "Font", [["literata", "Literata"], ["geist", "Geist"]])}
+      {choice("lineSpacing", "Line spacing", [["tight", "Tight"], ["normal", "Normal"], ["loose", "Loose"]])}
+      {choice("textMargins", "Margins", [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]])}
+    </>
   );
 }

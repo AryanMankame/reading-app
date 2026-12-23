@@ -5,6 +5,11 @@
  */
 export type Bookmark = { id: string, bookId: string, blockId: string | null, 
 /**
- * Zero-based page index.
+ * Zero-based page index (PDF) or chapter (EPUB, whose pages depend on
+ * the screen and text size).
  */
-page: number, label: string, createdAt: number, updatedAt: number, };
+page: number, 
+/**
+ * EPUB: characters (UTF-16) into the chapter's text. 0 for PDFs.
+ */
+offset: number, label: string, createdAt: number, updatedAt: number, };

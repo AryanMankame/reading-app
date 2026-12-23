@@ -9,8 +9,6 @@ import type { Book } from './BookStore';
 import { importFile, UnsupportedFormatError } from './importBook';
 import './library.css';
 
-/** The PDF/EPUB filter appears once EPUB books can be imported (M5). */
-const SHOW_FORMAT_FILTER = false;
 
 const THEMES = ['auto', 'light', 'sepia', 'dark'] as const;
 const TAB_NAME = { all: 'All', reading: 'Reading', finished: 'Finished' } as const;
@@ -21,7 +19,7 @@ const isReading = (b: Book) => b.lastOpenedAt !== null && !isFinished(b);
 const currentPage = (b: Book) => Math.round(b.progress * Math.max(0, b.pageCount - 1)) + 1;
 function metaLine(b: Book): string {
   if (isFinished(b)) return 'Finished';
-  if (b.lastOpenedAt === null) return `New · ${b.pageCount} pages`;
+  if (b.lastOpenedAt === null) return `New · ${b.format === 'epub' ? 'about ' : ''}${b.pageCount} pages`;
   return `${Math.round(b.progress * 100)}% · ${timeAgo(b.lastOpenedAt)}`;
 }
 const THEME_NAME = { auto: 'Auto', light: 'Light', sepia: 'Sepia', dark: 'Dark' } as const;
@@ -55,7 +53,7 @@ export function LibraryScreen() {
 
   const load = useCallback(async () => {
     const { store, files } = await getServices();
-    const list = await store.list({ sort: settings.librarySort, format: SHOW_FORMAT_FILTER ? settings.libraryFilter : 'all' });
+    const list = await store.list({ sort: settings.librarySort, format: 'all' });
     setBooks(list);
     void files.usage().then(setUsage);
     for (const b of list) {
@@ -64,7 +62,7 @@ export function LibraryScreen() {
       if (bytes) coverUrls.current[b.id] = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/jpeg' }));
     }
     setCovers({ ...coverUrls.current });
-  }, [settings.librarySort, settings.libraryFilter]);
+  }, [settings.librarySort]);
 
   useEffect(() => {
     void load();
@@ -99,12 +97,13 @@ export function LibraryScreen() {
     if (openAfter && last) location.hash = bookHref(last.id);
   };
 
-  const trySample = async () => {
+  const trySample = async (kind: 'pdf' | 'epub', open: boolean) => {
     setBusy('Loading the sample book…');
+    const name = kind === 'pdf' ? 'field-guide.pdf' : 'field-notes.epub';
     try {
-      const res = await fetch('samples/field-guide.pdf');
-      const blob = await res.blob();
-      await importFiles([new File([blob], 'field-guide.pdf', { type: 'application/pdf' })], true);
+      const res = await fetch(`samples/${name}`);
+      if (!res.ok) throw new Error(res.statusText);
+      await importFiles([new File([await res.blob()], name)], open);
     } catch {
       setBusy(null);
       toast('Could not load the sample book.', 'error');
@@ -139,8 +138,11 @@ export function LibraryScreen() {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => updateSettings({ [k]: v } as Partial<Settings>);
 
   const empty = books !== null && books.length === 0;
+  // The filter is offered (and applied) only when there is something to tell apart.
+  const mixed = new Set(books?.map((b) => b.format)).size > 1;
+  const format = mixed ? settings.libraryFilter : 'all';
   const q = query.trim().toLowerCase();
-  const matching = (books ?? []).filter((b) => !q || b.title.toLowerCase().includes(q) || b.authors.join(' ').toLowerCase().includes(q));
+  const matching = (books ?? []).filter((b) => (format === 'all' || b.format === format) && (!q || b.title.toLowerCase().includes(q) || b.authors.join(' ').toLowerCase().includes(q)));
   const counts = { all: matching.length, reading: matching.filter(isReading).length, finished: matching.filter(isFinished).length };
   const shown = matching.filter((b) => (tab === 'reading' ? isReading(b) : tab === 'finished' ? isFinished(b) : true));
   const resume = (books ?? []).filter(isReading).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0] ?? null;
@@ -178,17 +180,17 @@ export function LibraryScreen() {
           </label>
         )}
         <div className="lib-actions">
-          <DisplayMenu settings={settings} set={set} />
+          <DisplayMenu settings={settings} set={set} mixed={mixed} />
           {!empty && (
             <button type="button" className="btn primary" onClick={() => fileInput.current?.click()}>
               <Icon name="plus" size={18} />
-              Import PDF
+              Import book
             </button>
           )}
           <input
             ref={fileInput}
             type="file"
-            accept="application/pdf,.pdf"
+            accept="application/pdf,.pdf,application/epub+zip,.epub"
             multiple
             hidden
             data-testid="import-input"
@@ -213,17 +215,17 @@ export function LibraryScreen() {
           <section className="lib-empty">
             <EmptyArt />
             <h2>Your library is empty</h2>
-            <p>Import a PDF to start reading. Your books stay on this device.</p>
+            <p>Import a PDF or EPUB to start reading. Your books stay on this device.</p>
             <div className="lib-empty-actions">
               <button type="button" className="btn primary" onClick={() => fileInput.current?.click()}>
                 <Icon name="plus" size={18} />
-                Import PDF
+                Import book
               </button>
-              <button type="button" className="btn" onClick={() => void trySample()}>
+              <button type="button" className="btn" onClick={() => void trySample('pdf', true)}>
                 Try a sample book
               </button>
             </div>
-            <p className="lib-empty-hint">Or drop PDF files anywhere on this page.</p>
+            <p className="lib-empty-hint">Or drop files anywhere on this page.</p>
           </section>
         )}
 
@@ -272,7 +274,7 @@ export function LibraryScreen() {
                 <option value="title">Title</option>
                 <option value="added">Date added</option>
               </select>
-              {SHOW_FORMAT_FILTER && (
+              {mixed && (
                 <select
                   className="plain-select"
                   aria-label="Format"
@@ -335,8 +337,13 @@ export function LibraryScreen() {
           {books && books.length > 0 && (
             <>
               {' · '}
-              <button type="button" className="link" onClick={() => void trySample()}>
-                Add the sample book
+              Add a sample{' '}
+              <button type="button" className="link" onClick={() => void trySample('pdf', false)}>
+                PDF
+              </button>
+              {' or '}
+              <button type="button" className="link" onClick={() => void trySample('epub', false)}>
+                EPUB
               </button>
             </>
           )}
@@ -349,7 +356,7 @@ export function LibraryScreen() {
 
       {dragging && (
         <div className="lib-drop" aria-hidden="true">
-          Drop PDFs to add them
+          Drop books to add them
         </div>
       )}
 
@@ -390,7 +397,7 @@ const SORTS = [
  * Display settings in the library header: the theme, and on phones (where the
  * toolbar has room only for the tabs) the sort order and grid or list.
  */
-function DisplayMenu(props: { settings: Settings; set: <K extends keyof Settings>(k: K, v: Settings[K]) => void }) {
+function DisplayMenu(props: { settings: Settings; mixed: boolean; set: <K extends keyof Settings>(k: K, v: Settings[K]) => void }) {
   const { settings, set } = props;
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -428,6 +435,18 @@ function DisplayMenu(props: { settings: Settings; set: <K extends keyof Settings
                 </button>
               ))}
             </div>
+            {props.mixed && (
+              <>
+                <h2 className="pop-title">Show</h2>
+                <div className="seg" role="group" aria-label="Format">
+                  {([['all', 'All'], ['pdf', 'PDF'], ['epub', 'EPUB']] as const).map(([v, l]) => (
+                    <button key={v} type="button" aria-pressed={settings.libraryFilter === v} onClick={() => set('libraryFilter', v)}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <h2 className="pop-title">View</h2>
             <div className="seg" role="group" aria-label="View">
               <button type="button" aria-pressed={settings.libraryView === 'grid'} onClick={() => set('libraryView', 'grid')}>

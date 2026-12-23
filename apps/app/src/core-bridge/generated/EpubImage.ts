@@ -11,4 +11,8 @@ at: number,
 /**
  * Path inside the book; empty when the book does not contain the file.
  */
-href: string, alt: string, };
+href: string, alt: string, 
+/**
+ * Natural size in CSS pixels; 0 when unknown.
+ */
+width: number, height: number, };

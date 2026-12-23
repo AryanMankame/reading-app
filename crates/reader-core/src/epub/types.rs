@@ -57,6 +57,9 @@ pub struct EpubImage {
     /// Path inside the book; empty when the book does not contain the file.
     pub href: String,
     pub alt: String,
+    /// Natural size in CSS pixels; 0 when unknown.
+    pub width: u32,
+    pub height: u32,
 }
 
 /// One table cell: a range of the block's text.

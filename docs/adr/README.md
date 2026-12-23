@@ -22,4 +22,5 @@ decision, consequences. Superseded records stay, marked as such.
 | [0015](0015-parsing-pipeline.md) | Document parsing pipeline (rules first) | Accepted |
 | [0016](0016-parser-benchmark.md) | Parser benchmark | Accepted |
 | [0017](0017-reading-modes.md) | Reading modes: turn left, swipe up, scroll | Accepted |
-| [0018](0018-epub-parser-and-page-textures.md) | EPUB: own parser, and how a page becomes a texture | Accepted (parser), proposed (textures) |
+| [0018](0018-epub-parser-and-page-textures.md) | EPUB: own parser, and how a page becomes a texture | Accepted |
+| [0019](0019-epub-reading.md) | Reading EPUBs: places, pages and type | Accepted |

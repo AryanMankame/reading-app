@@ -10,20 +10,24 @@ import {
   type Theme,
 } from '../app/settings';
 import type { Book, Bookmark } from '../library/BookStore';
-import type { Highlight, HighlightColor, HighlightStyle } from '../library/HighlightStore';
+import type { Highlight, HighlightColor, HighlightSelectors, HighlightStyle } from '../library/HighlightStore';
 import { DARK_LOOK, LIGHT_LOOK, PageTurnEngine, SEPIA_LOOK, type LookOptions } from '../pageturn';
 import { Icon } from '../app/icons';
 import { AnnotationMenu } from './AnnotationMenu';
 import { paintDecorations, type Decoration } from './annotationPaint';
 import { downloadText, exportMarkdown, slug } from './exportMarkdown';
 import { NotesPanel } from './NotesPanel';
+import { EpubDocument, type Place } from '../epub/EpubDocument';
+import { pageStyle } from '../epub/pageStyle';
+import { GAP, MAX_PAGE_W, TOP } from './scrollLayout';
 import { contentCrop, FULL_PAGE, fullPageRect, type Crop } from './crop';
 import { cleanText, hitTest, isOnText, rangeRects, wordAt, type PageText } from './pageText';
 import { analyzeBook, tocFromHeadings } from './analyzeBook';
 import type { Block } from '../core-bridge/generated/Block';
 import { PageField } from './PageField';
 import { PageTextSource } from './PageTextSource';
-import { PdfDocument, type TocItem } from './PdfDocument';
+import type { BookDocument, TextSource, TocItem } from './BookDocument';
+import { PdfDocument } from './PdfDocument';
 import { PdfPageSource } from './PdfPageSource';
 import { SettingsPanel, TocPanel } from './ReaderPanels';
 import { reanchor, type BlockIndex } from './reanchor';
@@ -47,6 +51,8 @@ declare global {
       locate: (text: string) => Promise<{ x0: number; y0: number; x1: number; y1: number } | null>;
       /** Number of parsed blocks (0 until the background analysis is done). */
       blocks: () => number;
+      /** The current page's text, with single spaces. */
+      pageWords: () => Promise<string>;
     };
   }
 }
@@ -99,6 +105,12 @@ function decorationsFor(highlights: readonly Highlight[], page: number): Decorat
   return out;
 }
 
+/** An EPUB highlight on the pages as they are now. */
+function onCurrentPages(epub: EpubDocument, h: Highlight, stored: HighlightSelectors): Highlight {
+  const selectors = epub.toShown(stored);
+  return { ...h, selectors, page: selectors.pieces[0]?.page ?? 0 };
+}
+
 const pagesOf = (h: Highlight) => h.selectors.pieces.map((p) => p.page);
 
 /**
@@ -146,7 +158,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const [autoHide, setAutoHide] = useState(true);
   const [panel, setPanelState] = useState<Panel>(null);
   const [toc, setToc] = useState<TocItem[]>([]);
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [storedBookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [scrub, setScrub] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
@@ -159,6 +171,13 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const [textsVersion, setTextsVersion] = useState(0);
   /** Scroll mode: the pages on screen ("3,4"), and a tick that moves the overlays along. */
   const [visible, setVisible] = useState('');
+  const [pageCount, setPageCount] = useState(0);
+  /** EPUB: counts re-pagings; whether page numbers are final; share of pages made. */
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  const [settled, setSettled] = useState(false);
+  const [making, setMaking] = useState<number | null>(null);
+  /** EPUB: where a followed link was tapped, to go back to. */
+  const [back, setBack] = useState<Place | null>(null);
   const [scrollTick, setScrollTick] = useState(0);
   const [tocDetected, setTocDetected] = useState(false);
   const [analysis, setAnalysis] = useState<{ done: number; total: number } | null>(null);
@@ -166,7 +185,13 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   // Mutable state shared with event handlers.
   const r = useRef({
     engine: null as PageTurnEngine | null,
-    doc: null as PdfDocument | null,
+    doc: null as BookDocument | null,
+    epub: null as EpubDocument | null,
+    /** EPUB: the reading place in the text. Only the reader moves it, never a re-paging. */
+    place: { chapter: 0, offset: 0 } as Place,
+    /** EPUB: highlights as stored (by chapter), by id. */
+    stored: new Map() as Map<string, HighlightSelectors>,
+    savedPages: 1,
     source: null as PdfPageSource | null,
     zoom: null as ZoomLayer | null,
     scroll: null as ScrollView | null,
@@ -178,7 +203,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     tapTimer: 0,
     highlights: [] as Highlight[],
     texts: new Map<number, PageText>(),
-    textSource: null as PageTextSource | null,
+    textSource: null as TextSource | null,
     blocks: [] as Block[],
     blockIndex: new Map() as Map<string, { page: number; start: number; end: number }>,
     /** Text ranges outside the parsed body blocks, per page: running headers,
@@ -190,7 +215,6 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     selection: null as TextRange | null,
   });
 
-  const pageCount = book?.pageCount ?? 0;
   /** Opening a panel closes any selection or annotation menu. */
   const setPanel = useCallback((p: Panel) => {
     if (p) {
@@ -298,15 +322,31 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     setStart(s);
   }, []);
 
-  const savePosition = useCallback(() => {
-    window.clearTimeout(r.current.saveTimer);
-    r.current.saveTimer = window.setTimeout(async () => {
-      const { store } = await getServices();
-      const page = r.current.start;
-      const first = r.current.blocks.find((b) => b.page === page && b.kind !== 'figure');
-      await store.setPosition(bookId, page, r.current.pageCount, first?.id ?? null);
-    }, 400);
+  /** Write the current position now. */
+  const persist = useCallback(async () => {
+    const { epub, place, start: page, pageCount: n, blocks, savedPages } = r.current;
+    if (!n) return;
+    const { store } = await getServices();
+    if (epub) {
+      // Until every page is made, go by the share of the text.
+      const [at, of] = epub.complete ? [page, n] : [epub.progressAt(place) * (savedPages - 1), savedPages];
+      await store.setPosition(bookId, at, of, epub.blockIdAt(place), place);
+    } else {
+      const first = blocks.find((b) => b.page === page && b.kind !== 'figure');
+      await store.setPosition(bookId, page, n, first?.id ?? null);
+    }
   }, [bookId]);
+
+  /** The reader moved: remember where, and save it shortly. */
+  const savePosition = useCallback(() => {
+    const { epub } = r.current;
+    if (epub) r.current.place = epub.placeOf(r.current.start);
+    window.clearTimeout(r.current.saveTimer);
+    r.current.saveTimer = window.setTimeout(() => {
+      r.current.saveTimer = 0;
+      void persist();
+    }, 400);
+  }, [persist]);
 
   const clearSelection = useCallback(() => {
     r.current.selection = null;
@@ -380,7 +420,34 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     [toHost],
   );
 
-  /** A tap in the middle of the page: open a highlight, zoom (double-tap), or show/hide the controls. */
+  /** Follow a link under (or within a fingertip of) a point. EPUB only. */
+  const followLink = useCallback(
+    (point: { x: number; y: number }): boolean => {
+      const { epub, texts } = r.current;
+      if (!epub || r.current.zoom?.active) return false;
+      for (const [dx, dy] of [[0, 0], [-9, 0], [9, 0], [0, -9], [0, 9]] as const) {
+        const at = toPage({ x: point.x + dx, y: point.y + dy });
+        const t = at && texts.get(at.page);
+        const caret = t ? hitTest(t, at!.fx, at!.fy) : null;
+        if (caret === null) continue;
+        const link = epub.linkAt(at!.page, caret) ?? epub.linkAt(at!.page, caret - 1);
+        if (!link) continue;
+        if (typeof link === 'string') window.open(link, '_blank', 'noopener,noreferrer');
+        else if (!epub.complete) showToast('Still making pages. Try again in a moment.');
+        else {
+          setBack(epub.placeOf(r.current.start));
+          goTo(epub.pageOf(link));
+        }
+        return true;
+      }
+      return false;
+    },
+    [toPage, goTo, showToast],
+  );
+  const followLinkRef = useRef(followLink);
+  followLinkRef.current = followLink;
+
+  /** A tap in the middle of the page: open a highlight, follow a link, zoom (double-tap), or show/hide the controls. */
   const centerTap = useCallback(
     (point: { x: number; y: number }) => {
       setFlash(null);
@@ -392,6 +459,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         setMenu({ kind: 'highlight', id: h.id });
         return;
       }
+      if (followLink(point)) return;
       if (r.current.tapTimer) {
         window.clearTimeout(r.current.tapTimer);
         r.current.tapTimer = 0;
@@ -408,7 +476,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         setPanel(null);
       }, DOUBLE_TAP_MS);
     },
-    [highlightAt, enterZoom],
+    [highlightAt, enterZoom, followLink],
   );
   const centerTapRef = useRef(centerTap);
   centerTapRef.current = centerTap;
@@ -416,20 +484,26 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const createHighlight = async (style: HighlightStyle, color: HighlightColor): Promise<Highlight | null> => {
     const range = r.current.selection;
     if (!range) return null;
-    const selectors = buildSelectors(range, r.current.texts);
+    const { epub } = r.current;
+    const onPages = buildSelectors(range, r.current.texts);
+    const selectors = onPages && epub ? epub.toStored(onPages) : onPages;
     // Close the selection right away; saving happens in the background.
     clearSelection();
     if (!selectors) return null;
     // Block selector: the block (stable id) the highlight starts in.
     const piece = selectors.pieces[0];
     const blk = piece && r.current.blocks.find((b) => b.page === piece.page && b.start <= piece.start && piece.start < b.end);
-    if (piece && blk) {
+    if (!epub && piece && blk) {
       selectors.blockId = blk.id;
       selectors.blockStart = piece.start - blk.start;
       selectors.blockEnd = Math.min(piece.end, blk.end) - blk.start;
     }
     const { highlights: store } = await getServices();
-    const h = await store.add(bookId, { style, color, selectors });
+    let h = await store.add(bookId, { style, color, selectors });
+    if (epub) {
+      r.current.stored.set(h.id, selectors);
+      h = onCurrentPages(epub, h, selectors);
+    }
     const next = [...r.current.highlights, h].sort((a, b) => a.page - b.page || (a.selectors.pieces[0]?.start ?? 0) - (b.selectors.pieces[0]?.start ?? 0));
     applyHighlights(next, pagesOf(h));
     return h;
@@ -485,9 +559,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         const { store, highlights: hlStore, core } = await getServices();
         const b = await store.get(bookId);
         if (!b) throw new Error('This book is not in your library.');
-        if (b.format !== 'pdf') throw new Error('Only PDF books can be opened in this version.');
         const bytes = await store.readFile(b);
-        const doc = await PdfDocument.open(bytes);
+        const doc: BookDocument = b.format === 'epub' ? await EpubDocument.open(bytes, core) : await PdfDocument.open(bytes);
+        const epub = doc instanceof EpubDocument ? doc : null;
         if (cancelled) {
           doc.destroy();
           return;
@@ -496,16 +570,16 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         const host = hostRef.current!;
         const wrap = wrapRef.current!;
         const first = doc.firstPageSize;
-        const aspect = first.width / first.height;
         const engine = new PageTurnEngine(host, {
           mode: getSettings().turnMode,
           axis: getSettings().flow === 'swipe' ? 'vertical' : 'horizontal',
           look: LOOKS[resolvedTheme()],
-          pageAspect: aspect,
+          pageAspect: first.width / first.height,
           layout: 'single',
         });
         const source = new PdfPageSource(doc);
-        const textSource = new PageTextSource(doc, core);
+        const textSource: TextSource = epub ?? new PageTextSource(doc as PdfDocument, core);
+        engine.tapFilter = (at) => followLinkRef.current(at);
         source.setDecorator((i) => decorationsFor(r.current.highlights, i));
         const zoom = new ZoomLayer(wrap, async (page, devicePerCss, ox, oy, w, h, signal) => {
           // The zoom box is the page's visible (maybe trimmed) region; the PDF
@@ -529,7 +603,12 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           return createImageBitmap(canvas);
         });
         const scroll = new ScrollView(scrollRef.current!);
-        Object.assign(r.current, { scroll, engine, doc, source, zoom, textSource, pageCount: doc.pageCount, start: pos?.page ?? 0 });
+        Object.assign(r.current, { scroll, engine, doc, source, zoom, textSource, epub, pageCount: doc.pageCount, start: epub ? 0 : (pos?.page ?? 0), savedPages: b.pageCount });
+        if (epub && pos) {
+          // Chapters and offsets hold for one parser version; block ids for all.
+          const same = b.parserVersion === epub.book.parserVersion;
+          r.current.place = (!same && epub.placeOfBlock(pos.blockId)) || { chapter: pos.page, offset: pos.offset };
+        }
         window.__reader = {
           engine,
           page: () => r.current.start,
@@ -548,7 +627,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
             }
             return null;
           },
-          blocks: () => r.current.blocks.length,
+          pageWords: async () => cleanText(await textSource.pageString(r.current.start)),
+          blocks: () => (epub ? (epub.complete ? epub.book.blocks.length : 0) : r.current.blocks.length),
         };
 
         source.onReady = () => {
@@ -583,13 +663,75 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
             shownPages = pages;
             r.current.start = page;
             refresh();
-            savePosition();
+            if (byUser) savePosition();
           }
           if (byUser) setChrome(false);
           if (r.current.selection || menuRef.current || flashRef.current) setScrollTick((t) => t + 1);
         };
 
+        // ---- EPUB: make pages for this screen and these type settings.
+        let typing: AbortController | null = null;
+        let typeKey = '';
+        cleanups.push(() => typing?.abort());
+        const typesetBook = async (epub: EpubDocument) => {
+          const { width: W, height: H } = host.getBoundingClientRect();
+          if (!W || !H) return;
+          const s = getSettings();
+          const scrolling = s.flow === 'scroll';
+          const two = s.layout === 'spread' || (s.layout === 'auto' && W >= 900 && W > H * 1.15);
+          const lay: ReaderLayout = s.flow === 'turn' && two ? 'spread' : 'single';
+          // The page is exactly the room the engine gives it, so text is drawn at its true size.
+          const margin = Math.min(16, W * 0.02, H * 0.02);
+          const size = scrolling
+            ? { width: Math.min(MAX_PAGE_W, W), height: Math.max(300, H - TOP - GAP) }
+            : { width: (W - 2 * margin) / (lay === 'spread' ? 2 : 1), height: H - 2 * margin };
+          const style = pageStyle(s, size, scrolling);
+          const key = JSON.stringify([style, lay, s.flow]);
+          if (key === typeKey) return;
+          typeKey = key;
+          typing?.abort();
+          const { signal } = (typing = new AbortController());
+          if (r.current.zoom?.active) exitZoomRef.current();
+          clearSelectionRef.current();
+          const pauseForReader = async () => {
+            while (!signal.aborted && (engine.busy || r.current.selection || menuRef.current || r.current.zoom?.active)) {
+              await new Promise((done) => setTimeout(done, 100));
+            }
+          };
+          for await (const made of epub.typeset(style, r.current.place, signal, setMaking)) {
+            // The rest of the pages must not arrive in the middle of a turn or a selection.
+            await pauseForReader();
+            if (signal.aborted) return;
+            epub.use(made);
+            const n = epub.pageCount;
+            Object.assign(r.current, { layout: lay, pageCount: n, start: viewStart(epub.pageOf(r.current.place), lay) });
+            r.current.texts.clear();
+            r.current.highlights = r.current.highlights.map((h) => onCurrentPages(epub, h, r.current.stored.get(h.id) ?? h.selectors));
+            source.reset();
+            const pageAspect = style.pageW / style.pageH;
+            engine.setOptions({ layout: lay, pageAspect, axis: s.flow === 'swipe' ? 'vertical' : 'horizontal' });
+            if (scrolling) scroll.show(pageAspect, n, r.current.start, true);
+            else if (scroll.active) scroll.hide();
+            host.style.visibility = scrolling ? 'hidden' : '';
+            source.setTarget(scrolling ? scroll.pageWidth : engine.getLayout().page.width, Math.min(window.devicePixelRatio || 1, 2));
+            setLayout(lay);
+            setPageCount(n);
+            setHighlights(r.current.highlights);
+            setToc(epub.toc());
+            setFlash(null);
+            setSettled(made.complete);
+            setLayoutVersion((v) => v + 1);
+            refresh();
+            if (made.complete) void persist(); // the library shows the new page count
+          }
+          if (!signal.aborted) setMaking(null);
+        };
+
         const relayout = () => {
+          if (epub) {
+            void typesetBook(epub).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+            return;
+          }
           const rect = host.getBoundingClientRect();
           const pref = getSettings().layout;
           const crop = r.current.crop;
@@ -619,14 +761,31 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         cleanups.push(() => ro.disconnect());
 
         // Highlights first, so the first pages are painted with them.
-        const list = await hlStore.list(bookId);
+        let list = await hlStore.list(bookId);
+        if (epub && b.parserVersion !== epub.book.parserVersion) {
+          if (list.length) {
+            // Made with another parser version: find the text again, chapter by chapter.
+            const found = await reanchor(list, epub.chapters.length, (c) => Promise.resolve(epub.chapterText(c)), (q) => core.findQuotes(q));
+            for (const h of found.changed) await hlStore.update(h.id, { selectors: h.selectors, orphaned: h.orphaned });
+            list = list.map((h) => found.changed.find((x) => x.id === h.id) ?? h);
+          }
+          await store.setParserVersion(bookId, epub.book.parserVersion);
+        }
+        if (epub) r.current.stored = new Map(list.map((h) => [h.id, h.selectors]));
         r.current.highlights = list;
         setHighlights(list);
+        if (cancelled) return;
         relayout();
 
         setBook(b);
+        if (!epub) {
+          setPageCount(doc.pageCount);
+          setSettled(true);
+        }
         await store.markOpened(bookId);
         void store.bookmarks(bookId).then((bm) => !cancelled && setBookmarks(bm));
+
+        if (epub) return; // parsed when opened
 
         // The parsed document model: load it, or build it in the background.
         const { blocks: blockStore } = await getServices();
@@ -668,7 +827,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           setAnalysis({ done: 0, total: doc.pageCount });
           try {
             const model = await analyzeBook(
-              doc,
+              doc as PdfDocument,
               core,
               (done, total) => !cancelled && setAnalysis({ done, total }),
               abort.signal,
@@ -692,10 +851,11 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     return () => {
       cancelled = true;
       for (const c of cleanups) c();
-      const { engine, source, doc, zoom, saveTimer, pageCount: n, start: s } = r.current;
-      if (saveTimer && n) {
+      const { engine, source, doc, zoom, saveTimer } = r.current;
+      if (saveTimer) {
         window.clearTimeout(saveTimer);
-        void getServices().then(({ store }) => store.setPosition(bookId, s, n));
+        r.current.saveTimer = 0;
+        void persist();
       }
       engine?.destroy();
       source?.dispose();
@@ -706,6 +866,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       r.current.engine = null;
       r.current.source = null;
       r.current.doc = null;
+      r.current.epub = null;
+      r.current.stored = new Map();
       r.current.zoom = null;
       r.current.texts.clear();
       r.current.textSource = null;
@@ -771,7 +933,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     return () => {
       alive = false;
     };
-  }, [start, layout, pageCount, visible]);
+  }, [start, layout, pageCount, visible, layoutVersion]);
 
   // Theme and turn style follow the settings live.
   useEffect(() => {
@@ -781,7 +943,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   }, [theme, settings.turnMode, refresh]);
   useEffect(() => {
     relayoutRef.current();
-  }, [settings.layout, settings.flow]);
+  }, [settings.layout, settings.flow, settings.fontFamily, settings.fontSize, settings.lineSpacing, settings.textMargins]);
 
   // ------------------------------------------------------------ gestures: selection and zoom
   useEffect(() => {
@@ -1071,6 +1233,13 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     () => (pageCount ? viewPages(start, layout, pageCount).filter((p): p is number => p !== null) : []),
     [start, layout, pageCount],
   );
+  // EPUB bookmarks are places in the text; find the pages they are on now.
+  const bookmarks = useMemo(() => {
+    const { epub } = r.current;
+    if (!epub) return storedBookmarks;
+    void layoutVersion;
+    return storedBookmarks.map((b) => ({ ...b, page: epub.pageOf({ chapter: b.page, offset: b.offset }) }));
+  }, [storedBookmarks, layoutVersion]);
   const bookmarkHere = bookmarks.find((b) => currentPages.includes(b.page)) ?? null;
 
   const toggleBookmark = async () => {
@@ -1079,8 +1248,14 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       await store.removeBookmark(bookmarkHere.id);
     } else {
       const page = currentPages[0] ?? 0;
-      const label = chapterFor(toc, page) ?? `Page ${page + 1}`;
-      await store.addBookmark(bookId, page, label);
+      const { epub } = r.current;
+      const chapter = chapterFor(toc, page);
+      if (epub) {
+        const place = epub.placeOf(page);
+        // No page number in the name: it changes with the text size.
+        const words = cleanText(await epub.pageString(page)).slice(0, 48);
+        await store.addBookmark(bookId, place.chapter, chapter ?? (words || 'Bookmark'), place.offset, epub.blockIdAt(place));
+      } else await store.addBookmark(bookId, page, chapter ?? `Page ${page + 1}`);
     }
     setBookmarks(await store.bookmarks(bookId));
   };
@@ -1119,7 +1294,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       if (t) out.flash = toHost(flash.page, rangeRects(t, flash.start, flash.end));
     }
     return out;
-  }, [selection, flash, textsVersion, scrollTick, visible, start, layout, toHost]);
+  }, [selection, flash, textsVersion, layoutVersion, scrollTick, visible, start, layout, toHost]);
 
   const menuHighlight = menu?.kind === 'highlight' ? highlights.find((h) => h.id === menu.id) ?? null : null;
   const menuAt = useMemo(() => {
@@ -1271,6 +1446,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         className="scrubber"
         min={1}
         max={Math.max(1, pageCount)}
+        disabled={!settled}
         value={(scrub ?? start) + 1}
         aria-label="Page"
         tabIndex={chrome ? 0 : -1}
@@ -1309,7 +1485,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
             <Icon name={bookmarkHere ? 'bookmarkFilled' : 'bookmark'} />
           </button>
           <span className="dock-sep" aria-hidden="true" />
-          {pageCount > 0 && <PageField value={label.split(' / ')[0] ?? ''} pageCount={pageCount} onGo={(p) => goTo(p)} inputRef={gotoRef} />}
+          {!settled && <span className="page-field mono muted">…</span>}
+          {pageCount > 0 && settled && <PageField value={label.split(' / ')[0] ?? ''} pageCount={pageCount} onGo={(p) => goTo(p)} inputRef={gotoRef} />}
         </div>
       </footer>
 
@@ -1335,7 +1512,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           onRemoveBookmark={(id) => void removeBookmark(id)}
         />
       )}
-      {panel === 'settings' && <SettingsPanel settings={settings} set={set} />}
+      {panel === 'settings' && <SettingsPanel settings={settings} set={set} epub={book?.format === 'epub'} />}
       {panel === 'notes' && (
         <NotesPanel
           highlights={highlights}
@@ -1366,6 +1543,27 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           initialQuery={searchQuery}
           onQueryChange={setSearchQuery}
         />
+      )}
+
+      {back && !panel && !zoomed && settled && (
+        <button
+          type="button"
+          className="back-pill btn"
+          onClick={() => {
+            const { epub } = r.current;
+            if (epub) goTo(epub.pageOf(back));
+            setBack(null);
+          }}
+        >
+          <Icon name="back" size={16} />
+          Back to page {(r.current.epub?.pageOf(back) ?? 0) + 1}
+        </button>
+      )}
+
+      {making !== null && making > 0 && making < 1 && (
+        <p className="analysis-pill" role="status" data-testid="making-pages">
+          Making pages… {Math.round(100 * making)}%
+        </p>
       )}
 
       {analysis && (

@@ -4,8 +4,9 @@ import type { QuoteMatch } from './generated/QuoteMatch';
 import type { DocumentModel } from './generated/DocumentModel';
 import type { PageInput } from './generated/PageInput';
 import type { PageLayout } from './generated/PageLayout';
+import type { EpubBook } from './generated/EpubBook';
 
-export type { CoreInfo, DocumentModel, Greeting, PageInput, PageLayout, QuoteMatch };
+export type { CoreInfo, DocumentModel, EpubBook, Greeting, PageInput, PageLayout, QuoteMatch };
 
 export interface QuoteQuery {
   text: string;
@@ -49,5 +50,13 @@ export interface CoreApi {
   analysisAddPage(id: number, input: PageInput): Promise<void>;
   analysisFinish(id: number): Promise<DocumentModel>;
   analysisCancel(id: number): Promise<void>;
+  /**
+   * Open an EPUB (the buffer is moved, do not reuse it) and parse its text.
+   * Rejects with a message for the reader if it cannot be opened.
+   */
+  epubOpen(bytes: ArrayBuffer): Promise<{ id: number; book: EpubBook }>;
+  /** A file inside an open EPUB, such as an image. */
+  epubResource(id: number, path: string): Promise<Uint8Array | null>;
+  epubClose(id: number): Promise<void>;
   dispose(): void;
 }

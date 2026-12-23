@@ -165,6 +165,7 @@ export function rangeRects(pt: PageText, start: number, end: number): PageRect[]
 /** Text as a reader would copy it: line breaks become spaces, hyphenated breaks are joined. */
 export function cleanText(s: string): string {
   return s
+    .replace(/\ufffc/g, ' ') // pictures
     .replace(/(\p{L})-\n(\p{L})/gu, '$1$2')
     .replace(/\s*\n\s*/g, ' ')
     .replace(/\s{2,}/g, ' ')

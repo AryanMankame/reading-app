@@ -34,3 +34,6 @@ are never proposed again unless the user brings them back.
 | 2026-12-21 | Reading setting: "Turn left" (current) or "Swipe up" (Shorts-style, one page, slides vertically); "Scroll" (continuous) comes next | User asked for a scroll-up option for people used to Shorts; chose both paged and continuous | Swipe up done |
 | 2026-12-21 | Swipe up reuses the page engine: the finger's coordinates are turned a quarter, direction comes from the swipe's motion; Curl falls back to Slide; one page across | Smallest change to proven code | Done |
 | 2026-12-23 | Scroll mode: one continuous column, native scrolling, hairline between pages, column capped at 820px on wide screens; bars hide as soon as you scroll | User asked for both Swipe up and continuous Scroll | Done |
+| 2026-12-23 | EPUB pages set in Literata by default (Geist as the sans choice), 19px, lines at most about 70 letters, ragged right; settings: text size, font, spacing, margins, shown only for EPUBs | User approved M5 with Literata | Done |
+| 2026-12-23 | Following a link shows a "Back to page N" pill until used | A footnote must not cost the reader their place | Done |
+| 2026-12-23 | "Import PDF" becomes "Import book"; the PDF/EPUB filter shows only when the library has both | A filter with one choice is noise | Done |

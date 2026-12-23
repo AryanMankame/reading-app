@@ -155,6 +155,9 @@ export class PageTurnEngine {
     return this.layout;
   }
 
+  /** Asked first about every tap; true means it was handled (a link), so no page turns. */
+  tapFilter: ((at: { x: number; y: number }) => boolean) | null = null;
+
   /** Ignore touches (e.g. while the page is zoomed and panning instead). */
   setInteractive(on: boolean): void {
     this.interactive = on;
@@ -344,6 +347,11 @@ export class PageTurnEngine {
   private onPointerUp = (e: PointerEvent) => {
     if (e.pointerId !== this.pointerId) return;
     this.pointerId = null;
+    const at = this.toHost(e);
+    if (this.controller.phaseName === 'pressing' && this.tapFilter?.(at)) {
+      this.controller.cancelGesture();
+      return;
+    }
     const p = this.toSheet(this.toHost(e));
     this.controller.pointerUp(e.timeStamp, p.x, p.y);
     this.requestFrame();

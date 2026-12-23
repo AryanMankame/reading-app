@@ -12,7 +12,7 @@
  */
 import { decorateBitmap, type Decoration } from './annotationPaint';
 import { FULL_PAGE, type Crop } from './crop';
-import type { PdfDocument } from './PdfDocument';
+import type { BookDocument } from './BookDocument';
 
 export class PdfPageSource {
   private ready = new Map<number, ImageBitmap>();
@@ -23,6 +23,7 @@ export class PdfPageSource {
   private inFlight: { index: number; controller: AbortController } | null = null;
   private target = { cssWidth: 0, pixelRatio: 1 };
   private crop: Crop = FULL_PAGE;
+  private generation = 0;
   private paused = false;
   private disposed = false;
   /** Called whenever a page finishes rendering. */
@@ -30,7 +31,7 @@ export class PdfPageSource {
   readonly renderTimes: number[] = [];
 
   constructor(
-    private readonly doc: PdfDocument,
+    private readonly doc: BookDocument,
     private radius = 3,
   ) {}
 
@@ -58,6 +59,17 @@ export class PdfPageSource {
     this.ready.clear();
     this.decorated.clear();
     this.pump();
+  }
+
+  /** The document has new pages (an EPUB's text size changed): forget the old ones. */
+  reset(): void {
+    this.inFlight?.controller.abort();
+    this.wanted = [];
+    this.generation++;
+    for (const b of this.ready.values()) b.close();
+    for (const b of this.decorated.values()) b.close();
+    this.ready.clear();
+    this.decorated.clear();
   }
 
   /** Set the function giving a page's annotations to paint. */
@@ -150,6 +162,7 @@ export class PdfPageSource {
     const t0 = performance.now();
     const { cssWidth, pixelRatio } = this.target;
     const crop = this.crop;
+    const generation = this.generation;
     this.doc
       .renderPage(index, cssWidth, pixelRatio, controller.signal, this.crop)
       .then((bitmap) => {
@@ -158,7 +171,8 @@ export class PdfPageSource {
           this.wanted.includes(index) &&
           cssWidth === this.target.cssWidth &&
           pixelRatio === this.target.pixelRatio &&
-          crop === this.crop;
+          crop === this.crop &&
+          generation === this.generation;
         if (!stillWanted) {
           bitmap.close();
           return;

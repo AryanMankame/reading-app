@@ -6,6 +6,7 @@
  */
 import type { CoreApi } from '../core-bridge/CoreApi';
 import type { PageLayout } from '../core-bridge/generated/PageLayout';
+import type { TextSource } from './BookDocument';
 import type { PageText } from './pageText';
 import type { PdfDocument } from './PdfDocument';
 
@@ -17,7 +18,7 @@ interface Entry {
 /** Laid-out pages kept with their character boxes (boxes are large). */
 const KEEP = 24;
 
-export class PageTextSource {
+export class PageTextSource implements TextSource {
   private entries = new Map<number, Promise<Entry>>();
   /** Plain strings for search: small, kept for the whole book. */
   private strings = new Map<number, string>();

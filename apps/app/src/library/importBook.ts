@@ -2,7 +2,7 @@
  * Import a file into the library:
  *   1. hash it (SHA-256, the browser's native implementation),
  *   2. stop early if the library already has it,
- *   3. read its title, authors and page count and render a cover with PDF.js,
+ *   3. read its title, authors and page count, and make a cover,
  *   4. store the file and the row.
  */
 import type { PdfDocument } from '../reader/PdfDocument';
@@ -49,32 +49,51 @@ async function renderCover(doc: PdfDocument): Promise<Uint8Array | null> {
   }
 }
 
+interface Details {
+  title: string | null;
+  authors: string[];
+  pageCount: number;
+  cover: Uint8Array | null;
+}
+
+/** Characters on a typical page, for a first guess until the book is laid out. */
+const PAGE_CHARS = 1500;
+
+async function readPdf(bytes: ArrayBuffer): Promise<Details> {
+  // Loaded on first use. PDF.js takes ownership of the buffer it is given.
+  const { PdfDocument } = await import('../reader/PdfDocument');
+  const doc = await PdfDocument.open(bytes.slice(0));
+  try {
+    return { ...(await doc.info()), pageCount: doc.pageCount, cover: await renderCover(doc) };
+  } finally {
+    doc.destroy();
+  }
+}
+
+async function readEpub(bytes: ArrayBuffer): Promise<Details> {
+  const [{ EpubDocument }, { getCore }] = await Promise.all([import('../epub/EpubDocument'), import('../core-bridge')]);
+  const doc = await EpubDocument.open(bytes.slice(0), getCore());
+  try {
+    const { title, authors, blocks } = doc.book;
+    const chars = blocks.reduce((n, b) => n + b.text.length, 0);
+    return { title, authors, pageCount: Math.max(1, Math.ceil(chars / PAGE_CHARS)), cover: await doc.cover(240) };
+  } finally {
+    doc.destroy();
+  }
+}
+
 let persistRequested = false;
 
 export async function importFile(file: File, store: BookStore): Promise<AddResult> {
   const format = formatOf(file);
-  if (format === 'epub') throw new UnsupportedFormatError('EPUB support arrives in a later milestone.');
-  if (format !== 'pdf') throw new UnsupportedFormatError(`${file.name} is not a PDF.`);
+  if (!format) throw new UnsupportedFormatError('only PDF and EPUB files can be read.');
 
   const bytes = await file.arrayBuffer();
   const hash = await sha256Hex(bytes);
   const existing = await store.findByHash(hash);
   if (existing && !existing.deleted) return { kind: 'duplicate', book: existing.book };
 
-  // PDF.js is loaded on first use. It takes ownership of the buffer it is
-  // given, so give it a copy.
-  const { PdfDocument } = await import('../reader/PdfDocument');
-  const doc = await PdfDocument.open(bytes.slice(0));
-  let info;
-  let cover;
-  let pageCount;
-  try {
-    pageCount = doc.pageCount;
-    info = await doc.info();
-    cover = await renderCover(doc);
-  } finally {
-    doc.destroy();
-  }
+  const { title, authors, pageCount, cover } = await (format === 'pdf' ? readPdf(bytes) : readEpub(bytes));
 
   if (!persistRequested) {
     persistRequested = true;
@@ -86,8 +105,8 @@ export async function importFile(file: File, store: BookStore): Promise<AddResul
     {
       contentHash: hash,
       format,
-      title: info.title ?? titleFromFileName(file.name),
-      authors: info.authors,
+      title: title ?? titleFromFileName(file.name),
+      authors,
       pageCount,
       fileName: file.name,
       fileSize: bytes.byteLength,

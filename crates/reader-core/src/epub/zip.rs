@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+use miniz_oxide::inflate::decompress_to_vec_with_limit;
+
 use super::types::EpubError;
 
 /// Largest single file we unpack.
@@ -93,7 +95,7 @@ impl Zip {
             .map(String::as_str)
     }
 
-    pub fn read(&self, path: &str) -> Option<Vec<u8>> {
+    fn packed(&self, path: &str) -> Option<(&Entry, &[u8])> {
         let e = &self.entries[self.find(path)?];
         // Name and extra field lengths can differ from the directory's.
         let head = self.data.get(e.offset..)?;
@@ -101,12 +103,25 @@ impl Zip {
             return None;
         }
         let body = 30 + u16_at(head, 26)? + u16_at(head, 28)?;
-        let packed = head.get(body..body.checked_add(e.packed)?)?;
+        Some((e, head.get(body..body.checked_add(e.packed)?)?))
+    }
+
+    pub fn read(&self, path: &str) -> Option<Vec<u8>> {
+        let (e, packed) = self.packed(path)?;
         match e.method {
             0 => Some(packed.to_vec()),
-            8 if e.size <= MAX_ENTRY => {
-                miniz_oxide::inflate::decompress_to_vec_with_limit(packed, MAX_ENTRY).ok()
-            }
+            8 if e.size <= MAX_ENTRY => decompress_to_vec_with_limit(packed, MAX_ENTRY).ok(),
+            _ => None,
+        }
+    }
+
+    /// About the first `limit` bytes of a file.
+    pub fn read_start(&self, path: &str, limit: usize) -> Option<Vec<u8>> {
+        let (e, packed) = self.packed(path)?;
+        match e.method {
+            0 => Some(packed[..packed.len().min(limit)].to_vec()),
+            // Stopping at the limit is reported as an error that holds the start.
+            8 => Some(decompress_to_vec_with_limit(packed, limit).unwrap_or_else(|e| e.output)),
             _ => None,
         }
     }

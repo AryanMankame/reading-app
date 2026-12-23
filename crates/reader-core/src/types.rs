@@ -72,8 +72,11 @@ pub struct Bookmark {
     pub id: String,
     pub book_id: String,
     pub block_id: Option<String>,
-    /// Zero-based page index.
+    /// Zero-based page index (PDF) or chapter (EPUB, whose pages depend on
+    /// the screen and text size).
     pub page: u32,
+    /// EPUB: characters (UTF-16) into the chapter's text. 0 for PDFs.
+    pub offset: u32,
     pub label: String,
     #[ts(type = "number")]
     pub created_at: i64,
@@ -89,8 +92,9 @@ pub struct Bookmark {
 pub struct ReadingPos {
     pub book_id: String,
     pub block_id: Option<String>,
-    /// Zero-based page index.
+    /// Page (PDF) or chapter (EPUB), as in `Bookmark`.
     pub page: u32,
+    pub offset: u32,
     #[ts(type = "number")]
     pub updated_at: i64,
 }

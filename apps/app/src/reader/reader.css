@@ -736,6 +736,36 @@
 .reader .toasts {
   bottom: calc(96px + env(safe-area-inset-bottom));
 }
+.back-pill {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  gap: 6px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px -14px var(--shadow);
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.stepper output {
+  min-width: 4ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.stepper .btn {
+  min-width: 52px;
+  padding: 0 12px;
+}
+.stepper .smaller {
+  font-size: 14px;
+}
+.stepper .larger {
+  font-size: 20px;
+}
 .analysis-pill {
   position: absolute;
   z-index: 9;

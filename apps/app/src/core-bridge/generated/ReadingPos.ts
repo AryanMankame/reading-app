@@ -6,6 +6,6 @@
  */
 export type ReadingPos = { bookId: string, blockId: string | null, 
 /**
- * Zero-based page index.
+ * Page (PDF) or chapter (EPUB), as in `Bookmark`.
  */
-page: number, updatedAt: number, };
+page: number, offset: number, updatedAt: number, };

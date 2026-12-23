@@ -181,24 +181,35 @@ export class BookStore {
   // ------------------------------------------------------------ position
 
   async getPosition(bookId: string): Promise<ReadingPos | null> {
-    const rows = await this.db.select<{ book_id: string; block_id: string | null; page: number; updated_at: number }>(
-      'SELECT book_id, block_id, page, updated_at FROM reading_positions WHERE book_id = ?',
+    const rows = await this.db.select<{ book_id: string; block_id: string | null; page: number; char_offset: number; updated_at: number }>(
+      'SELECT book_id, block_id, page, char_offset, updated_at FROM reading_positions WHERE book_id = ?',
       [bookId],
     );
     const r = rows[0];
-    return r ? { bookId: r.book_id, blockId: r.block_id, page: r.page, updatedAt: r.updated_at } : null;
+    return r ? { bookId: r.book_id, blockId: r.block_id, page: r.page, offset: r.char_offset, updatedAt: r.updated_at } : null;
   }
 
-  /** Save the reading position and the book's progress (0..1) and last-opened time. */
-  async setPosition(bookId: string, page: number, pageCount: number, blockId: string | null = null): Promise<void> {
+  /**
+   * Save the reading position and the book's progress (0..1) and last-opened time.
+   * For an EPUB, `page` and `pageCount` are those of the current text size
+   * (for progress and the library), and `place` is where that is in the text.
+   */
+  async setPosition(
+    bookId: string,
+    page: number,
+    pageCount: number,
+    blockId: string | null = null,
+    place?: { chapter: number; offset: number },
+  ): Promise<void> {
     const now = this.now();
     const progress = pageCount > 1 ? Math.min(1, Math.max(0, page / (pageCount - 1))) : 1;
     await this.db.transaction(async (tx) => {
       await tx.exec(
-        `INSERT INTO reading_positions (book_id, block_id, page, updated_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (book_id) DO UPDATE SET block_id = excluded.block_id, page = excluded.page, updated_at = excluded.updated_at`,
-        [bookId, blockId, page, now],
+        `INSERT INTO reading_positions (book_id, block_id, page, char_offset, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (book_id) DO UPDATE SET block_id = excluded.block_id, page = excluded.page, char_offset = excluded.char_offset, updated_at = excluded.updated_at`,
+        [bookId, blockId, place?.chapter ?? page, place?.offset ?? 0, now],
       );
+      if (place) await tx.exec('UPDATE books SET page_count = ? WHERE id = ?', [pageCount, bookId]);
       await tx.exec('UPDATE books SET progress = ?, last_opened_at = ?, updated_at = ? WHERE id = ?', [
         progress,
         now,
@@ -213,6 +224,11 @@ export class BookStore {
     await this.db.exec('UPDATE books SET last_opened_at = ?, updated_at = ? WHERE id = ?', [now, now, bookId]);
   }
 
+  /** Which parser the saved places and highlights of an EPUB were made with. */
+  async setParserVersion(bookId: string, version: number): Promise<void> {
+    await this.db.exec('UPDATE books SET parser_version = ?, updated_at = ? WHERE id = ?', [version, this.now(), bookId]);
+  }
+
   // ------------------------------------------------------------ bookmarks
 
   async bookmarks(bookId: string): Promise<Bookmark[]> {
@@ -221,12 +237,13 @@ export class BookStore {
       book_id: string;
       block_id: string | null;
       page: number;
+      char_offset: number;
       label: string;
       created_at: number;
       updated_at: number;
     }>(
-      `SELECT id, book_id, block_id, page, label, created_at, updated_at FROM bookmarks
-       WHERE book_id = ? AND deleted_at IS NULL ORDER BY page, created_at`,
+      `SELECT id, book_id, block_id, page, char_offset, label, created_at, updated_at FROM bookmarks
+       WHERE book_id = ? AND deleted_at IS NULL ORDER BY page, char_offset, created_at`,
       [bookId],
     );
     return rows.map((r) => ({
@@ -234,21 +251,22 @@ export class BookStore {
       bookId: r.book_id,
       blockId: r.block_id,
       page: r.page,
+      offset: r.char_offset,
       label: r.label,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     }));
   }
 
-  async addBookmark(bookId: string, page: number, label: string): Promise<Bookmark> {
+  async addBookmark(bookId: string, page: number, label: string, offset = 0, blockId: string | null = null): Promise<Bookmark> {
     const id = await this.newId();
     const now = this.now();
     await this.db.exec(
-      `INSERT INTO bookmarks (id, book_id, block_id, page, label, created_at, updated_at)
-       VALUES (?, ?, NULL, ?, ?, ?, ?)`,
-      [id, bookId, page, label, now, now],
+      `INSERT INTO bookmarks (id, book_id, block_id, page, char_offset, label, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, bookId, blockId, page, offset, label, now, now],
     );
-    return { id, bookId, blockId: null, page, label, createdAt: now, updatedAt: now };
+    return { id, bookId, blockId, page, offset, label, createdAt: now, updatedAt: now };
   }
 
   async removeBookmark(id: string): Promise<void> {
