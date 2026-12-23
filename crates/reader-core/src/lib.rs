@@ -10,6 +10,7 @@
 //! a version string, a hello call and UUID v7 generation.
 
 pub mod anchor;
+pub mod epub;
 pub mod id;
 pub mod layout;
 pub mod types;

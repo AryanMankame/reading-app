@@ -120,6 +120,9 @@ pub enum BlockKind {
     Reference,
     Figure,
     Equation,
+    /// Tables and code: only EPUBs mark them, so far.
+    Table,
+    Code,
     /// Running header or footer (including page numbers): not part of the text flow.
     Header,
     Footer,

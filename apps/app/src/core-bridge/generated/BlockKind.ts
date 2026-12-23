@@ -3,4 +3,4 @@
 /**
  * What a block of the page is.
  */
-export type BlockKind = "heading" | "paragraph" | "list_item" | "caption" | "footnote" | "reference" | "figure" | "equation" | "header" | "footer" | "other";
+export type BlockKind = "heading" | "paragraph" | "list_item" | "caption" | "footnote" | "reference" | "figure" | "equation" | "table" | "code" | "header" | "footer" | "other";

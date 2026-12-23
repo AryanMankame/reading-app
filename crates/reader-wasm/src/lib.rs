@@ -86,3 +86,35 @@ impl Analyzer {
         to_json(&self.inner.finish())
     }
 }
+
+/// An open EPUB: its text once as JSON, its images on demand.
+#[wasm_bindgen]
+pub struct EpubFile {
+    inner: reader_core::epub::Epub,
+}
+
+#[wasm_bindgen]
+impl EpubFile {
+    /// Throws with a message for the reader when the file cannot be opened.
+    #[wasm_bindgen(constructor)]
+    pub fn new(data: Vec<u8>) -> Result<EpubFile, JsError> {
+        let inner =
+            reader_core::epub::Epub::open(data).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(EpubFile { inner })
+    }
+
+    /// JSON `EpubBook`.
+    pub fn book(&self) -> Result<String, JsError> {
+        to_json(
+            &self
+                .inner
+                .book()
+                .map_err(|e| JsError::new(&e.to_string()))?,
+        )
+    }
+
+    /// A file inside the book (an image), if it exists.
+    pub fn resource(&self, path: &str) -> Option<Vec<u8>> {
+        self.inner.resource(path)
+    }
+}
