@@ -707,8 +707,8 @@
   background: var(--surface-2);
 }
 .search-results mark {
-  background: #ffd43b;
-  color: #222;
+  background: #ffe066;
+  color: #0f0f10;
   border-radius: 2px;
 }
 
@@ -779,4 +779,18 @@
   border: 1px solid var(--rule);
   color: var(--muted);
   pointer-events: none;
+}
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 6px;
+}
+.search-bar p {
+  margin: 0;
+}
+.search-bar .seg {
+  flex: none;
 }

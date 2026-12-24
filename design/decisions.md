@@ -37,3 +37,5 @@ are never proposed again unless the user brings them back.
 | 2026-12-23 | EPUB pages set in Literata by default (Geist as the sans choice), 19px, lines at most about 70 letters, ragged right; settings: text size, font, spacing, margins, shown only for EPUBs | User approved M5 with Literata | Done |
 | 2026-12-23 | Following a link shows a "Back to page N" pill until used | A footnote must not cost the reader their place | Done |
 | 2026-12-23 | "Import PDF" becomes "Import book"; the PDF/EPUB filter shows only when the library has both | A filter with one choice is noise | Done |
+| 2026-12-24 | One search field in the library: matching titles first, then "Inside your books" with up to three passages per book and "More in this book" | One place to look; a long book must not fill the list | Done, not yet seen by the user |
+| 2026-12-24 | Reader search shows "Best" (ranked) or "In order"; search marks are #ffe066 everywhere | The brief asks for ranking; reading order is still what "find" is used for | Done, not yet seen by the user |

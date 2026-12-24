@@ -5,6 +5,7 @@
  * and in unit tests (in-memory sqlite-wasm). Row ↔ type mapping is done here;
  * the types themselves are generated from Rust (core-bridge/generated).
  */
+import { clearBlocks } from './BlockStore';
 import type { Book } from '../core-bridge/generated/Book';
 import type { BookFormat } from '../core-bridge/generated/BookFormat';
 import type { Bookmark } from '../core-bridge/generated/Bookmark';
@@ -165,7 +166,10 @@ export class BookStore {
     const book = await this.get(id);
     if (!book) return;
     const now = this.now();
-    await this.db.exec('UPDATE books SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id]);
+    await this.db.transaction(async (tx) => {
+      await clearBlocks(tx, id);
+      await tx.exec('UPDATE books SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id]);
+    });
     await this.files.remove(fileNameFor(book));
   }
 

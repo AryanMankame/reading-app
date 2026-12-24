@@ -87,3 +87,9 @@ Plain, short, sentence case, typographic punctuation (… “ ” – —).
 - Headings 650, 1.7 / 1.42 / 1.22 / 1.1 of the text; captions and notes
   0.86 in #4a4a4d; links #2438d6; code on #f3f3f1; table rules #c9c9c5.
   Drawn dark on white; themes recolour the page as they do PDFs.
+
+## Search results
+- "Inside your books": 22/650 title, column at most 760px; per book a 15/600
+  name, then passages: meta line 13 muted (place in mono, then section), text
+  15/1.5, hover `--surface-2` radius 12. Marks #ffe066 with #0f0f10 text in
+  every theme.

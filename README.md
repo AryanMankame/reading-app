@@ -5,7 +5,7 @@ technical books). It understands document structure, keeps highlights
 anchored even when a book is re-parsed, and searches the whole library
 offline. One codebase targets the web, Android and iOS.
 
-> **Status: M5, EPUB.** A local PDF library and reader with the
+> **Status: M6, library search.** A local PDF library and reader with the
 > page curl, two-page spread, zoom, themes, contents, bookmarks, highlights,
 > notes and search, now built on its own parser: blocks in reading order
 > (recursive XY-cut, columns, figures, equations, headers/footers removed)
@@ -97,6 +97,6 @@ apps (Tauri 2) come after M7.
 | UI upgrade | Page number entry, drawn icons, one panel pattern, library cleanup, motion, contrast and touch targets (design notes in [design/](design/)) | done |
 | Redesign | "Gallery" look, library search and continue reading, full-screen paper with trimmed margins, floating dock | done |
 | M5 | EPUB: own parser and typesetting, type settings, places that survive any text size | done ([checklist](docs/m5-checklist.md)) |
-| M6 | Library-wide search with BM25 ranking | next |
-| M7 | Polish, performance pass, accessibility | |
+| M6 | Search inside all books: FTS5 index, own BM25 ranking and snippets, opens at the passage | done ([checklist](docs/m6-checklist.md)) |
+| M7 | Polish, performance pass, accessibility | next |
 | Mobile | Tauri 2 shell for Android and iOS | after M7 |

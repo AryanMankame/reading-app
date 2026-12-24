@@ -31,9 +31,12 @@ import { PdfDocument } from './PdfDocument';
 import { PdfPageSource } from './PdfPageSource';
 import { SettingsPanel, TocPanel } from './ReaderPanels';
 import { reanchor, type BlockIndex } from './reanchor';
-import { maskRanges, type SearchHit } from './search';
+import { maskRanges } from './search';
+import { bookHref, type ReaderTarget } from '../app/router';
+import type { TextHit } from '../library/SearchIndex';
+import { epubBlocks } from '../library/prepareBook';
 import { ScrollView } from './ScrollView';
-import { SearchPanel } from './SearchPanel';
+import { SearchPanel, type SearchTarget } from './SearchPanel';
 import { buildSelectors, isEmpty, ordered, type TextPos, type TextRange } from './selection';
 import { autoLayout, nextViewStart, previousViewStart, viewLabel, viewPages, viewStart, type ReaderLayout } from './views';
 import { clampZoom, panBy, zoomAbout, type ZoomState } from './zoom';
@@ -140,7 +143,7 @@ function outsideBlocks(blocks: readonly Block[], pageCount: number): Map<number,
   return out;
 }
 
-export function ReaderScreen({ bookId }: { bookId: string }) {
+export function ReaderScreen({ bookId, target }: { bookId: string; target?: ReaderTarget }) {
   const settings = useSettings();
   const theme = useResolvedTheme();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -167,7 +170,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const [note, setNote] = useState<{ id: string; text: string } | null>(null);
   const [flash, setFlash] = useState<{ page: number; start: number; end: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(target?.query ?? '');
+  const [indexed, setIndexed] = useState(false);
   const [textsVersion, setTextsVersion] = useState(0);
   /** Scroll mode: the pages on screen ("3,4"), and a tick that moves the overlays along. */
   const [visible, setVisible] = useState('');
@@ -215,9 +219,14 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     selection: null as TextRange | null,
   });
 
+  const revealRef = useRef<(hit: SearchTarget) => void>(() => undefined);
+
   /** Opening a panel closes any selection or annotation menu. */
   const setPanel = useCallback((p: Panel) => {
     if (p) {
+      // A tap on the page just before must not close it again.
+      window.clearTimeout(r.current.tapTimer);
+      r.current.tapTimer = 0;
       r.current.selection = null;
       setSelection(null);
       setMenu(null);
@@ -554,9 +563,14 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   useEffect(() => {
     let cancelled = false;
     const cleanups: (() => void)[] = [];
+    const closing = new AbortController();
+    cleanups.push(() => closing.abort());
+    // A search result to open at, used once: a reload returns to the reading place.
+    let openAt = target?.at ?? null;
+    if (target?.query) history.replaceState(history.state, '', bookHref(bookId));
     (async () => {
       try {
-        const { store, highlights: hlStore, core } = await getServices();
+        const { store, highlights: hlStore, core, blocks: blockStore, search } = await getServices();
         const b = await store.get(bookId);
         if (!b) throw new Error('This book is not in your library.');
         const bytes = await store.readFile(b);
@@ -609,6 +623,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           const same = b.parserVersion === epub.book.parserVersion;
           r.current.place = (!same && epub.placeOfBlock(pos.blockId)) || { chapter: pos.page, offset: pos.offset };
         }
+        if (epub && openAt) r.current.place = { chapter: openAt.page, offset: openAt.start };
         window.__reader = {
           engine,
           page: () => r.current.start,
@@ -722,6 +737,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
             setSettled(made.complete);
             setLayoutVersion((v) => v + 1);
             refresh();
+            // Again when all pages are made: their numbers have changed.
+            if (openAt) revealRef.current(epub.onPage(openAt.page, openAt.start, openAt.end));
+            if (made.complete) openAt = null;
             if (made.complete) void persist(); // the library shows the new page count
           }
           if (!signal.aborted) setMaking(null);
@@ -750,6 +768,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           if (r.current.zoom?.active) exitZoomRef.current();
           clearSelectionRef.current();
           refresh();
+          setLayoutVersion((v) => v + 1); // marks move with the page
         };
         relayoutRef.current = relayout;
         let resizeTimer = 0;
@@ -781,14 +800,30 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         if (!epub) {
           setPageCount(doc.pageCount);
           setSettled(true);
+          if (openAt) revealRef.current(openAt);
         }
+        if (target?.query && !target.at) setPanel('search');
         await store.markOpened(bookId);
         void store.bookmarks(bookId).then((bm) => !cancelled && setBookmarks(bm));
 
-        if (epub) return; // parsed when opened
+        const makeSearchable = async (ready: () => Promise<unknown>) => {
+          if (!(await search.isReady(bookId))) {
+            await ready();
+            if (closing.signal.aborted || !(await search.index(bookId, closing.signal))) return;
+          }
+          if (!cancelled) setIndexed(true);
+        };
+        if (epub) {
+          // Parsed when opened; index it when its pages are done.
+          while (!epub.complete && !cancelled) await new Promise((done) => setTimeout(done, 200));
+          if (cancelled) return;
+          await makeSearchable(async () => {
+            await blockStore.replace(bookId, { blocks: await epubBlocks(epub.book), parserVersion: epub.book.parserVersion }, { recordVersion: false, signal: closing.signal });
+          }).catch((err: unknown) => console.warn('indexing failed', err));
+          return;
+        }
 
         // The parsed document model: load it, or build it in the background.
-        const { blocks: blockStore } = await getServices();
         const info = await core.coreInfo();
         const outline = await doc.outline();
         const useModel = (blocks: Block[]) => {
@@ -842,6 +877,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
           } finally {
             if (!cancelled) setAnalysis(null);
           }
+        }
+        if (!cancelled && r.current.blocks.length) {
+          await makeSearchable(() => Promise.resolve()).catch((err: unknown) => console.warn('indexing failed', err));
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -1335,7 +1373,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     el.addEventListener('pointercancel', up);
   };
 
-  const pickSearchHit = (hit: SearchHit) => {
+  const pickSearchHit = (hit: SearchTarget) => {
     goTo(hit.page);
     if (r.current.scroll?.active) {
       // The match may be below the fold: bring its line into view.
@@ -1348,6 +1386,11 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     setFlash({ page: hit.page, start: hit.start, end: hit.end });
     window.setTimeout(() => setFlash((f) => (f && f.page === hit.page && f.start === hit.start ? null : f)), 4000);
   };
+
+  revealRef.current = pickSearchHit;
+
+  /** Where a passage of the search index is in the current pages. */
+  const locateHit = (h: TextHit): SearchTarget => r.current.epub?.onPage(h.page, h.start, h.end) ?? h;
 
   const exportNotes = () => {
     if (!book) return;
@@ -1532,6 +1575,9 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       )}
       {panel === 'search' && r.current.textSource && (
         <SearchPanel
+          bookId={bookId}
+          indexed={indexed}
+          locate={locateHit}
           pageCount={pageCount}
           getText={async (p) => {
             const text = await r.current.textSource!.pageString(p);

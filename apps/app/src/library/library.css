@@ -570,3 +570,64 @@
     display: block;
   }
 }
+
+/* Search results from inside books */
+.found {
+  max-width: 760px;
+  margin-top: 40px;
+}
+.found > h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.found > .meta {
+  margin: 0;
+}
+.found .meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+.found-book {
+  margin-top: 28px;
+}
+.found-book h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.found-book ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.found-book li a {
+  display: grid;
+  gap: 4px;
+  margin: 0 -12px;
+  padding: 12px;
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+  line-height: 1.5;
+}
+.found-book li a:hover {
+  background: var(--surface-2);
+}
+.found-book li a > span {
+  overflow-wrap: anywhere;
+}
+.found-book .more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--accent);
+}
+.found mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: #ffe066;
+  color: #0f0f10;
+}

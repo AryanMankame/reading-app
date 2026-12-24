@@ -45,4 +45,43 @@ describe('BlockStore', () => {
     expect(all[1]!.parentId).toBe('p0-0');
     expect((await books.get(book.id))!.parserVersion).toBe(2);
   });
+
+  async function longBook(n: number) {
+    const db = await openTestDb();
+    await migrate(db, MIGRATIONS);
+    const books = new BookStore(db, new MemoryFileStore(), async () => 'b1');
+    const { book } = await books.add(
+      { contentHash: 'h', format: 'pdf', title: 'T', authors: [], pageCount: 2, fileName: 'f', fileSize: 1, cover: null },
+      new ArrayBuffer(1),
+    );
+    return { books, id: book.id, blocks: new BlockStore(db), long: model(3, Array.from({ length: n }, (_, i) => `text ${i}`)) };
+  }
+
+  it('lets other writes through while a long book is stored, and marks it done only at the end', async () => {
+    const { books, id, blocks, long } = await longBook(3000);
+    const writing = blocks.replace(id, long);
+    while ((await blocks.count(id)) === 0); // each look waits its turn between the steps
+    await books.setPosition(id, 1, 2);
+    expect(await blocks.count(id)).toBeLessThan(3000);
+    expect((await books.get(id))!.parserVersion).toBe(0);
+    await writing;
+    expect(await blocks.count(id)).toBe(3000);
+    expect((await books.get(id))!.parserVersion).toBe(3);
+  });
+
+  it('starts again after being stopped, and leaves nothing when the book is removed meanwhile', async () => {
+    const { books, id, blocks, long } = await longBook(1000);
+    let checks = 0;
+    const signal = { get aborted() { return ++checks > 2; } } as AbortSignal;
+    await blocks.replace(id, long, { signal });
+    expect(await blocks.count(id)).toBe(600);
+    expect((await books.get(id))!.parserVersion).toBe(0);
+    await blocks.replace(id, long);
+    expect(await blocks.count(id)).toBe(1000);
+
+    const again = blocks.replace(id, long);
+    await books.delete(id);
+    await again;
+    expect(await blocks.count(id)).toBe(0);
+  });
 });

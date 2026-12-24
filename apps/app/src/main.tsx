@@ -21,7 +21,7 @@ function Root() {
     case 'reader':
       return (
         <Suspense fallback={null}>
-          <ReaderScreen key={route.bookId} bookId={route.bookId} />
+          <ReaderScreen key={route.bookId} bookId={route.bookId} target={route.target} />
         </Suspense>
       );
     case 'pageturn':

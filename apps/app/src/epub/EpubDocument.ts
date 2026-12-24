@@ -196,6 +196,14 @@ export class EpubDocument implements BookDocument, TextSource {
     return lo;
   }
 
+  /** A range of a chapter's text on the page where it starts. */
+  onPage(chapter: number, start: number, end: number): { page: number; start: number; end: number } {
+    const page = this.pageOf({ chapter, offset: start });
+    const p = this.pages[page];
+    if (!p) return { page, start: 0, end: 0 };
+    return { page, start: Math.max(0, start - p.start), end: Math.max(0, Math.min(end, p.end) - p.start) };
+  }
+
   placeOf(page: number): Place {
     const p = this.pages[page];
     return p ? { chapter: p.chapter, offset: p.start } : { chapter: 0, offset: 0 };

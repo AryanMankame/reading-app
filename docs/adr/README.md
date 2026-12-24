@@ -24,3 +24,4 @@ decision, consequences. Superseded records stay, marked as such.
 | [0017](0017-reading-modes.md) | Reading modes: turn left, swipe up, scroll | Accepted |
 | [0018](0018-epub-parser-and-page-textures.md) | EPUB: own parser, and how a page becomes a texture | Accepted |
 | [0019](0019-epub-reading.md) | Reading EPUBs: places, pages and type | Accepted |
+| [0020](0020-search.md) | Library search: index, ranking, snippets | Accepted |

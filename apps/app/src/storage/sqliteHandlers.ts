@@ -45,4 +45,5 @@ export function makeSqliteHandlers(db: Database, info: DbInfo) {
 export const CONNECTION_PRAGMAS = `
   PRAGMA foreign_keys = ON;
   PRAGMA temp_store = MEMORY;
+  PRAGMA cache_size = -16000; -- 16 MB, so that search rarely waits for the disk
 `;

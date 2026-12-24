@@ -4,6 +4,9 @@ import { useDismiss } from '../app/useDismiss';
 import { formatBytes, timeAgo } from '../app/format';
 import { bookHref } from '../app/router';
 import { getServices } from '../app/services';
+import { TextResults } from './TextResults';
+import { usePrepareBooks } from './usePrepareBooks';
+import { useTextSearch } from './useTextSearch';
 import { updateSettings, useSettings, type Settings } from '../app/settings';
 import type { Book } from './BookStore';
 import { importFile, UnsupportedFormatError } from './importBook';
@@ -30,6 +33,9 @@ interface Toast {
   tone: 'info' | 'error';
 }
 
+/** Kept while a book is open, to come back to the same results. */
+let lastQuery = '';
+
 export function LibraryScreen() {
   const settings = useSettings();
   const [books, setBooks] = useState<Book[] | null>(null);
@@ -39,7 +45,8 @@ export function LibraryScreen() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [dragging, setDragging] = useState(false);
   const [toDelete, setToDelete] = useState<Book | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(lastQuery);
+  lastQuery = query;
   const [tab, setTab] = useState<'all' | 'reading' | 'finished'>('all');
   const fileInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -136,6 +143,9 @@ export function LibraryScreen() {
   };
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => updateSettings({ [k]: v } as Partial<Settings>);
+
+  const preparing = usePrepareBooks(books, busy !== null);
+  const text = useTextSearch(query, { refresh: preparing.ready });
 
   const empty = books !== null && books.length === 0;
   // The filter is offered (and applied) only when there is something to tell apart.
@@ -253,7 +263,7 @@ export function LibraryScreen() {
           </section>
         )}
 
-        {books && books.length > 0 && (
+        {books && books.length > 0 && !(q && matching.length === 0) && (
           <div className="lib-tools">
             <div className="tabs-line" role="tablist" aria-label="Show">
               {(['all', 'reading', 'finished'] as const).map((t) => (
@@ -298,9 +308,9 @@ export function LibraryScreen() {
           </div>
         )}
 
-        {books && books.length > 0 && shown.length === 0 && (
+        {books && books.length > 0 && shown.length === 0 && !(q && text.result?.hits.length) && (
           <p className="lib-none" role="status">
-            {q ? `No books match “${query.trim()}”.` : tab === 'finished' ? 'No finished books yet.' : 'Nothing here yet.'}
+            {q ? `No titles or authors match “${query.trim()}”.` : tab === 'finished' ? 'No finished books yet.' : 'Nothing here yet.'}
           </p>
         )}
 
@@ -328,12 +338,27 @@ export function LibraryScreen() {
             ))}
           </ul>
         )}
+
+        {q.length >= 2 && text.result && (
+          <TextResults
+            result={text.result}
+            query={text.for}
+            books={new Map((books ?? []).filter((b) => format === 'all' || b.format === format).map((b) => [b.id, b]))}
+            preparing={preparing.left}
+          />
+        )}
       </main>
 
       <footer className="lib-foot">
         <p>
           {books && `${books.length} ${books.length === 1 ? 'book' : 'books'}`}
           {usage !== null && ` · ${formatBytes(usage)} on this device`}
+          {preparing.left > 0 && (
+            <span data-testid="preparing">
+              {` · Preparing ${preparing.left === 1 ? 'a book' : `${preparing.left} books`} for search…`}
+              {preparing.share > 0 && ` ${Math.round(preparing.share * 100)}%`}
+            </span>
+          )}
           {books && books.length > 0 && (
             <>
               {' · '}
