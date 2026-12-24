@@ -48,7 +48,7 @@ impl Word {
             && self.is_consonant(len - 1)
             && !self.is_consonant(len - 2)
             && self.is_consonant(len - 3)
-            && !matches!(self.b[len - 1], b'w' | b'x' | b'y')
+            && !matches!(self.b[len - 1], b'w'..=b'y')
     }
 
     fn stem_len(&self, suffix: &str) -> Option<usize> {
