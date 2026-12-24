@@ -44,6 +44,6 @@ under one frame, no dropped frames when the page lands.
   Measuring that needs a high-speed camera on the real device.
 - Performance numbers from this repository's CI are meaningless for the
   target: headless Chromium renders WebGL in software (SwiftShader). Real
-  numbers come only from the devices listed in docs/m1-device-checklist.md.
+  numbers come only from the devices listed in docs/device-checklist.md.
 - WebGL context loss (common on mobile when the app is backgrounded) is
   handled: resources are rebuilt and the current pages re-uploaded.

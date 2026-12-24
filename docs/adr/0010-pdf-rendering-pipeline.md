@@ -37,7 +37,7 @@ during a turn, sharp text when zoomed.
   page render. On the 40-page sample in headless Chromium (software
   rendering) the PDF.js open took ~0.23 s and a page render 11-38 ms. The
   1,000-page target is not measured yet; it needs real books on real devices
-  (docs/m2-checklist.md).
+  (docs/device-checklist.md).
 - Pages are drawn at the first page's aspect ratio. Documents that mix page
   sizes (a landscape table in a portrait book) are stretched to fit; handling
   per-page sizes is a follow-up.

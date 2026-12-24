@@ -39,3 +39,7 @@ are never proposed again unless the user brings them back.
 | 2026-12-23 | "Import PDF" becomes "Import book"; the PDF/EPUB filter shows only when the library has both | A filter with one choice is noise | Done |
 | 2026-12-24 | One search field in the library: matching titles first, then "Inside your books" with up to three passages per book and "More in this book" | One place to look; a long book must not fill the list | Done, not yet seen by the user |
 | 2026-12-24 | Reader search shows "Best" (ranked) or "In order"; search marks are #ffe066 everywhere | The brief asks for ranking; reading order is still what "find" is used for | Done, not yet seen by the user |
+| 2026-12-24 | Sizes of interface text are in rem (1rem = 15px at the default setting), never px | People who set larger text must get it | Done; rule for new styles |
+| 2026-12-24 | New version: one line with an Update button in the library, never inside a book | Reading is not interrupted | Done, not yet seen by the user |
+| 2026-12-24 | App icon and tab icon: white page with a cobalt corner on ink, the library's mark | The old icon was the rejected brown look | Done, not yet seen by the user |
+| 2026-12-24 | Performance numbers sit behind Aa, Advanced | Needed for testing on phones, noise for everybody else | Done |
