@@ -90,7 +90,7 @@ export function SearchPanel(props: {
             : count(hits.length, hits.length >= MAX_HITS);
 
   return (
-    <aside className="panel search" aria-label="Search in this book" data-testid="search-panel">
+    <aside tabIndex={-1} className="panel search" aria-label="Search in this book" data-testid="search-panel">
       <input
         ref={input}
         type="search"

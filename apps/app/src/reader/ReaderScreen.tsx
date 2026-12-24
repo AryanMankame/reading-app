@@ -36,6 +36,8 @@ import { bookHref, type ReaderTarget } from '../app/router';
 import type { TextHit } from '../library/SearchIndex';
 import { epubBlocks } from '../library/prepareBook';
 import { ScrollView } from './ScrollView';
+import { DebugOverlay, type DebugSource } from './DebugOverlay';
+import { PageForScreenReaders, type SpokenBlock } from './PageForScreenReaders';
 import { SearchPanel, type SearchTarget } from './SearchPanel';
 import { buildSelectors, isEmpty, ordered, type TextPos, type TextRange } from './selection';
 import { autoLayout, nextViewStart, previousViewStart, viewLabel, viewPages, viewStart, type ReaderLayout } from './views';
@@ -219,11 +221,16 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
     selection: null as TextRange | null,
   });
 
+  const keyboardFocus = useRef(false);
+  const openerRef = useRef<HTMLElement | null>(null);
   const revealRef = useRef<(hit: SearchTarget) => void>(() => undefined);
 
   /** Opening a panel closes any selection or annotation menu. */
   const setPanel = useCallback((p: Panel) => {
     if (p) {
+      // Opened from the keyboard: the focus goes back there when it closes.
+      const from = document.activeElement;
+      if (from instanceof HTMLElement && !from.closest('.panel')) openerRef.current = keyboardFocus.current ? from : null;
       // A tap on the page just before must not close it again.
       window.clearTimeout(r.current.tapTimer);
       r.current.tapTimer = 0;
@@ -830,6 +837,7 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
           r.current.blocks = blocks;
           r.current.blockIndex = new Map(blocks.map((x) => [x.id, { page: x.page, start: x.start, end: x.end }]));
           r.current.furniture = outsideBlocks(blocks, doc.pageCount);
+          setLayoutVersion((v) => v + 1);
           r.current.contentCrop = contentCrop(blocks);
           applyCropRef.current();
           if (!outline.length) {
@@ -1230,7 +1238,16 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
         setChrome(true);
         return;
       }
-      if ((e.target as HTMLElement).closest('input, select, textarea, dialog')) return;
+      const on = e.target as HTMLElement;
+      const inPanel = !!on.closest('.panel');
+      if (inPanel && e.key === 'Escape') {
+        e.preventDefault();
+        setPanel(null);
+        return;
+      }
+      // Keys in a panel, or on a control, belong to it: Space presses a button
+      // reached with the keyboard. After a mouse click on one it still turns the page.
+      if (inPanel || on.closest('input, select, textarea, dialog') || (e.key === ' ' && keyboardFocus.current && on.closest('button, a, summary'))) return;
       const engine = r.current.engine;
       if (!engine) return;
       if (e.key === 'Escape') {
@@ -1265,6 +1282,33 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  useEffect(() => {
+    const onFocus = (e: FocusEvent) => {
+      keyboardFocus.current = e.target instanceof HTMLElement && e.target.matches(':focus-visible');
+    };
+    window.addEventListener('focusin', onFocus);
+    return () => window.removeEventListener('focusin', onFocus);
+  }, []);
+
+  // The focus moves into a panel that opens, and back when it closes.
+  useEffect(() => {
+    if (panel) {
+      const el = wrapRef.current?.querySelector<HTMLElement>('.panel');
+      if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    } else {
+      openerRef.current?.focus({ preventScroll: true });
+      openerRef.current = null;
+    }
+  }, [panel]);
+
+  useEffect(() => {
+    if (!book) return;
+    document.title = `${book.title} – Reader`;
+    return () => {
+      document.title = 'Reader';
+    };
+  }, [book]);
 
   // ------------------------------------------------------------ bookmarks
   const currentPages = useMemo(
@@ -1392,6 +1436,28 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
   /** Where a passage of the search index is in the current pages. */
   const locateHit = (h: TextHit): SearchTarget => r.current.epub?.onPage(h.page, h.start, h.end) ?? h;
 
+  /** The words of the pages on screen, in blocks, for screen readers. */
+  const spokenPages = async (): Promise<SpokenBlock[]> => {
+    const { epub, blocks, textSource } = r.current;
+    const out: SpokenBlock[] = [];
+    for (const p of currentPages) {
+      const here = epub ? epub.blocksOn(p) : blocks.filter((b) => b.page === p);
+      if (here.length) out.push(...here.map(({ kind, level, text }) => ({ kind, level, text: kind === 'code' ? text : cleanText(text) })).filter((b) => b.text));
+      else if (textSource) {
+        const text = cleanText(await textSource.pageString(p));
+        out.push({ kind: 'paragraph', level: 0, text: text || 'This page has no text. It may be a picture or a scan.' });
+      }
+    }
+    return out;
+  };
+
+  const debugSource = useRef<DebugSource>({
+    engine: () => r.current.engine?.stats() ?? null,
+    resetEngine: () => r.current.engine?.resetStats(),
+    renderTimes: () => r.current.source?.renderTimes ?? [],
+    pages: () => r.current.source?.held ?? { count: 0, bytes: 0 },
+  });
+
   const exportNotes = () => {
     if (!book) return;
     downloadText(`${slug(book.title)}-notes.md`, exportMarkdown(book, highlights, chapterOf));
@@ -1407,6 +1473,11 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
     );
   }
 
+  /** Focus on a control that has stepped aside brings the controls back. */
+  const showControls = () => {
+    setAutoHide(false);
+    setChrome(true);
+  };
   const label = pageCount ? viewLabel(scrub ?? start, layout, pageCount) : '';
   const chapter = pageCount ? chapterFor(toc, scrub ?? start) : null;
   const selText = selection
@@ -1420,8 +1491,8 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
 
   return (
     <div className={`reader ${chrome ? 'show-chrome' : ''}`} ref={wrapRef}>
-      <div className="reader-host" ref={hostRef} data-testid="reader-host" aria-label={book ? `${book.title}, ${label}` : 'Loading'} role="img" />
-      <div className="scroll-view" ref={scrollRef} hidden data-testid="scroll-view" aria-label={book ? `${book.title}, ${label}` : 'Loading'} role="img" />
+      <div className="reader-host" ref={hostRef} data-testid="reader-host" aria-hidden="true" />
+      <div className="scroll-view" ref={scrollRef} hidden data-testid="scroll-view" aria-hidden="true" tabIndex={-1} />
 
       <div className="sel-layer" aria-hidden="true">
         {overlay.sel.map((b, i) => (
@@ -1466,7 +1537,7 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
         />
       )}
 
-      <header className="chrome top" onPointerDown={() => setAutoHide(false)} onFocus={() => setAutoHide(false)}>
+      <header className="chrome top" onPointerDown={() => setAutoHide(false)} onFocus={showControls}>
         <a href="#/" className="icon-btn" aria-label="Back to the library">
           <Icon name="back" />
         </a>
@@ -1484,6 +1555,7 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
       </header>
 
       {/* Reading progress along the bottom edge; a slider while the controls show. */}
+      <nav aria-label="Position in the book">
       <input
         type="range"
         className="scrubber"
@@ -1505,8 +1577,21 @@ export function ReaderScreen({ bookId, target }: { bookId: string; target?: Read
         }}
         data-testid="scrubber"
       />
+      </nav>
 
-      <footer className="chrome bottom" onPointerDown={() => setAutoHide(false)} onFocus={() => setAutoHide(false)}>
+      {pageCount > 0 && (
+        <PageForScreenReaders
+          label={viewLabel(start, layout, pageCount)}
+          chapter={chapterFor(toc, start)}
+          version={`${currentPages.join()} ${layoutVersion}`}
+          load={spokenPages}
+          onPrevious={start > 0 ? () => goTo(currentPages[0]! - 1) : null}
+          onNext={currentPages.at(-1)! < pageCount - 1 ? () => goTo(currentPages.at(-1)! + 1) : null}
+        />
+      )}
+      {settings.debug && <DebugOverlay source={debugSource.current} scroller={scrollRef} />}
+
+      <footer className="chrome bottom" onPointerDown={() => setAutoHide(false)} onFocus={showControls}>
         <div className="dock" role="toolbar" aria-label="Reading tools">
           <button type="button" className="icon-btn" aria-label="Contents and bookmarks" aria-expanded={panel === 'toc'} onClick={() => setPanel(panel === 'toc' ? null : 'toc')}>
             <Icon name="contents" />

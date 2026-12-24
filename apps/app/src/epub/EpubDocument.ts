@@ -6,6 +6,7 @@
  * highlights) uses places. `pageOf` and `placeOf` convert.
  */
 import type { CoreApi } from '../core-bridge/CoreApi';
+import type { EpubBlock } from '../core-bridge/generated/EpubBlock';
 import type { EpubBook } from '../core-bridge/generated/EpubBook';
 import type { EpubTocItem } from '../core-bridge/generated/EpubTocItem';
 import type { HighlightSelectors } from '../core-bridge/generated/HighlightSelectors';
@@ -202,6 +203,20 @@ export class EpubDocument implements BookDocument, TextSource {
     const p = this.pages[page];
     if (!p) return { page, start: 0, end: 0 };
     return { page, start: Math.max(0, start - p.start), end: Math.max(0, Math.min(end, p.end) - p.start) };
+  }
+
+  /** The blocks on a page, cut where the page begins and ends. */
+  blocksOn(page: number): { kind: EpubBlock['kind']; level: number; text: string }[] {
+    const p = this.pages[page];
+    if (!p) return [];
+    return this.chapters[p.chapter]!.blocks.flatMap(({ block, at }) => {
+      const end = at + block.text.length;
+      if (at >= p.end || (end <= p.start && at < p.start)) return [];
+      const alt = block.images.map((i) => i.alt).filter(Boolean);
+      const text = block.text.slice(Math.max(0, p.start - at), p.end - at);
+      const words = text.replace(/\ufffc/g, () => ` ${alt.shift() ?? 'Picture'} `);
+      return words.trim() ? [{ kind: block.kind, level: block.level, text: words }] : [];
+    });
   }
 
   placeOf(page: number): Place {

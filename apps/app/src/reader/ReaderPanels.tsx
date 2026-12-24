@@ -17,7 +17,7 @@ export function TocPanel(props: {
 }) {
   const [tab, setTab] = useState<"contents" | "bookmarks">("contents");
   return (
-    <aside className="panel toc" aria-label="Contents and bookmarks">
+    <aside tabIndex={-1} className="panel toc" aria-label="Contents and bookmarks">
       <div className="seg tabs" role="tablist">
         <button
           type="button"
@@ -145,7 +145,7 @@ export function SettingsPanel(props: {
   const { settings, set } = props;
   const reduced = useReducedMotion();
   return (
-    <aside className="panel settings" aria-label="Reading settings">
+    <aside tabIndex={-1} className="panel settings" aria-label="Reading settings">
       <h2>Theme</h2>
       <div className="seg" role="group" aria-label="Theme">
         {(["auto", "light", "sepia", "dark"] as const).map((t) => (
@@ -269,6 +269,13 @@ export function SettingsPanel(props: {
           <dt>Search</dt>
           <dd>Ctrl / ⌘ + F</dd>
         </dl>
+      </details>
+      <details className="shortcuts">
+        <summary>Advanced</summary>
+        <label className="check">
+          <input type="checkbox" checked={settings.debug} onChange={(e) => set("debug", e.target.checked)} />
+          Show performance numbers
+        </label>
       </details>
     </aside>
   );

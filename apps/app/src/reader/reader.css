@@ -80,7 +80,7 @@
 }
 /* Bottom: a floating dock; the bar itself is see-through. */
 .chrome.bottom {
-  bottom: calc(22px + env(safe-area-inset-bottom));
+  bottom: calc(24px + env(safe-area-inset-bottom));
   display: flex;
   justify-content: center;
   padding: 0 12px;
@@ -113,11 +113,11 @@
 }
 .book-title {
   font-weight: 600;
-  font-size: 14px;
+  font-size: 0.9333rem;
   letter-spacing: -0.01em;
 }
 .chapter-title {
-  font-size: 12.5px;
+  font-size: 0.8333rem;
   color: var(--muted);
 }
 .dock {
@@ -157,7 +157,7 @@
   right: 12px;
   bottom: env(safe-area-inset-bottom);
   width: calc(100% - 24px);
-  height: 22px;
+  height: 24px;
   margin: 0;
   padding: 0;
   background: transparent;
@@ -175,7 +175,7 @@
 }
 .scrubber::-webkit-slider-runnable-track {
   height: var(--track);
-  margin-top: calc(22px - var(--track) - var(--lift));
+  margin-top: calc(24px - var(--track) - var(--lift));
   background: linear-gradient(to right, var(--accent) var(--p), color-mix(in srgb, var(--ink) 10%, transparent) var(--p));
   transition: height var(--dur-fast) var(--ease-out);
 }
@@ -245,7 +245,7 @@
 }
 .page-total {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 0.9333rem;
 }
 @media (pointer: coarse) {
   .page-field input,
@@ -318,7 +318,7 @@
 /* Section labels inside panels: sentence case, quiet. */
 .panel h2 {
   margin: 20px 0 8px;
-  font-size: 13px;
+  font-size: 0.8667rem;
   font-weight: 600;
   color: var(--muted);
 }
@@ -327,7 +327,7 @@
 }
 .panel .panel-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 1rem;
   color: var(--ink);
 }
 .setting-note {
@@ -338,7 +338,7 @@
   margin-top: 20px;
   padding-top: 12px;
   border-top: 1px solid var(--rule);
-  font-size: 14px;
+  font-size: 0.9333rem;
 }
 .shortcuts summary {
   min-height: 32px;
@@ -348,7 +348,7 @@
   cursor: pointer;
   color: var(--muted);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 0.8667rem;
 }
 .shortcuts dl {
   display: grid;
@@ -407,7 +407,7 @@
   color: var(--muted);
 }
 .small {
-  font-size: 13px;
+  font-size: 0.8667rem;
 }
 .zoom-exit {
   position: absolute;
@@ -613,7 +613,7 @@
 }
 .notes-group h3 {
   margin: 14px 0 6px;
-  font-size: 13px;
+  font-size: 0.8667rem;
   color: var(--muted);
 }
 .notes-group ul {
@@ -669,7 +669,7 @@
   display: flex;
   gap: 16px;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 0.8667rem;
 }
 .note-actions .link {
   min-height: 32px;
@@ -761,10 +761,10 @@
   padding: 0 12px;
 }
 .stepper .smaller {
-  font-size: 14px;
+  font-size: 0.9333rem;
 }
 .stepper .larger {
-  font-size: 20px;
+  font-size: 1.3333rem;
 }
 .analysis-pill {
   position: absolute;
@@ -774,7 +774,7 @@
   margin: 0;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 0.8rem;
   background: var(--overlay);
   border: 1px solid var(--rule);
   color: var(--muted);
@@ -793,4 +793,56 @@
 }
 .search-bar .seg {
   flex: none;
+}
+
+.panel:focus {
+  outline: none;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+/* Measured numbers (Reading settings, Advanced) */
+.debug {
+  position: absolute;
+  z-index: 8;
+  top: calc(64px + env(safe-area-inset-top));
+  left: 8px;
+  max-width: calc(100% - 16px);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgb(15 15 16 / 0.95);
+  color: #fff;
+  font: 0.7333rem/1.5 var(--font-mono);
+}
+.debug dl,
+.debug dd {
+  margin: 0;
+}
+.debug dl > div {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+}
+.debug dt {
+  color: #b4b4bb;
+}
+.debug button {
+  min-height: 32px;
+  margin: 6px 6px 0 0;
+  padding: 0 12px;
+  border: 1px solid #77777f;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }

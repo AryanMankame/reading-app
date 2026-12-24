@@ -24,6 +24,8 @@ export interface Settings {
   fontSize: number;
   lineSpacing: 'tight' | 'normal' | 'loose';
   textMargins: 'narrow' | 'normal' | 'wide';
+  /** Show measured numbers (frames, drawing time, memory) over the page. */
+  debug: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -39,6 +41,7 @@ const DEFAULTS: Settings = {
   fontSize: 19,
   lineSpacing: 'normal',
   textMargins: 'normal',
+  debug: false,
 };
 
 const KEY = 'settings';
@@ -82,7 +85,11 @@ export function resolvedTheme(s: Settings = current): Theme {
 }
 
 function applyTheme(): void {
-  if (typeof document !== 'undefined') document.documentElement.dataset.theme = resolvedTheme();
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.theme = resolvedTheme();
+  // The phone's status bar takes the colour of the app.
+  const bar = document.querySelector('meta[name="theme-color"]');
+  bar?.setAttribute('content', { light: '#f7f7f5', sepia: '#f3ede1', dark: '#0f0f10' }[resolvedTheme()]);
 }
 
 darkQuery?.addEventListener('change', () => {

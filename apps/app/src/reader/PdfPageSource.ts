@@ -140,6 +140,12 @@ export class PdfPageSource {
     return this.decorated.get(index) ?? this.ready.get(index);
   }
 
+  /** Bitmaps held now, and their size (for the debug overlay). */
+  get held(): { count: number; bytes: number } {
+    const all = [...this.ready.values(), ...this.decorated.values()];
+    return { count: all.length, bytes: all.reduce((n, b) => n + b.width * b.height * 4, 0) };
+  }
+
   get pending(): number {
     return this.wanted.filter((i) => !this.ready.has(i)).length;
   }
