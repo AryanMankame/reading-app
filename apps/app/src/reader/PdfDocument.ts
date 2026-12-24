@@ -66,6 +66,8 @@ export class PdfPasswordError extends Error {
 
 export class PdfDocument implements BookDocument {
   private sizes = new Map<number, { width: number; height: number }>();
+  /** How many calls are using each page. */
+  private users = new Map<number, number>();
   /** Whether the last render ran in the renderer worker (shown in the debug overlay). */
   lastRenderInWorker = false;
 
@@ -138,8 +140,7 @@ export class PdfDocument implements BookDocument {
    * fonts and glyph widths, and the boxes of images and drawings.
    */
   async pageInput(index: number): Promise<PageInput> {
-    const page = await this.doc.getPage(index + 1);
-    return extractPage(page, index, pdfjs, glyphWeights);
+    return this.withPage(index, (page) => extractPage(page, index, pdfjs, glyphWeights));
   }
 
   /** The PDF's own table of contents (its "outline"), with targets resolved to pages. */
@@ -169,11 +170,29 @@ export class PdfDocument implements BookDocument {
   }
 
   /**
-   * Render a page to an ImageBitmap `cssWidth` CSS pixels wide (times the
-   * pixel ratio). `signal` cancels a render that is no longer needed.
+   * Use a page, and let PDF.js drop its decoded pictures and drawing lists
+   * when nobody uses it any more. Without that it keeps those of every page
+   * ever drawn: about 8 MB for a page with one large picture.
    */
+  private async withPage<T>(index: number, use: (page: PDFPageProxy) => Promise<T>): Promise<T> {
+    this.users.set(index, (this.users.get(index) ?? 0) + 1);
+    let page: PDFPageProxy | null = null;
+    try {
+      page = await this.doc.getPage(index + 1);
+      return await use(page);
+    } finally {
+      const left = this.users.get(index)! - 1;
+      if (left) this.users.set(index, left);
+      else {
+        this.users.delete(index);
+        page?.cleanup();
+      }
+    }
+  }
+
   /**
-   * Render a page `cssWidth` CSS pixels wide. With a crop, only that region
+   * Render a page `cssWidth` CSS pixels wide (times the pixel ratio).
+   * `signal` cancels a render that is no longer needed. With a crop, only that region
    * of the page is rendered, and it is the region that gets that width.
    */
   async renderPage(
@@ -183,14 +202,15 @@ export class PdfDocument implements BookDocument {
     signal?: AbortSignal,
     crop: Crop = FULL_PAGE,
   ): Promise<ImageBitmap> {
-    const page = await this.doc.getPage(index + 1);
-    const base = page.getViewport({ scale: 1 });
-    const scale = (cssWidth * pixelRatio) / (base.width * crop.w);
-    if (crop === FULL_PAGE) return this.rasterise(page, page.getViewport({ scale }), signal);
-    const offsetX = crop.x * base.width * scale;
-    const offsetY = crop.y * base.height * scale;
-    const viewport = page.getViewport({ scale, offsetX: -offsetX, offsetY: -offsetY });
-    return this.rasterise(page, viewport, signal, Math.round(base.width * crop.w * scale), Math.round(base.height * crop.h * scale));
+    return this.withPage(index, (page) => {
+      const base = page.getViewport({ scale: 1 });
+      const scale = (cssWidth * pixelRatio) / (base.width * crop.w);
+      if (crop === FULL_PAGE) return this.rasterise(page, page.getViewport({ scale }), signal);
+      const offsetX = crop.x * base.width * scale;
+      const offsetY = crop.y * base.height * scale;
+      const viewport = page.getViewport({ scale, offsetX: -offsetX, offsetY: -offsetY });
+      return this.rasterise(page, viewport, signal, Math.round(base.width * crop.w * scale), Math.round(base.height * crop.h * scale));
+    });
   }
 
   /**
@@ -208,9 +228,10 @@ export class PdfDocument implements BookDocument {
     height: number,
     signal?: AbortSignal,
   ): Promise<ImageBitmap> {
-    const page = await this.doc.getPage(index + 1);
-    const viewport = page.getViewport({ scale, offsetX: -offsetX, offsetY: -offsetY });
-    return this.rasterise(page, viewport, signal, Math.round(width), Math.round(height));
+    return this.withPage(index, (page) => {
+      const viewport = page.getViewport({ scale, offsetX: -offsetX, offsetY: -offsetY });
+      return this.rasterise(page, viewport, signal, Math.round(width), Math.round(height));
+    });
   }
 
   private async rasterise(
