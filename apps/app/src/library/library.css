@@ -23,7 +23,7 @@
   color: var(--ink);
   text-decoration: none;
   font-weight: 650;
-  font-size: 17px;
+  font-size: 1.1333rem;
   letter-spacing: -0.02em;
 }
 .wordmark .mark {
@@ -107,13 +107,13 @@
 }
 .eyebrow {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: 0.8667rem;
   font-weight: 500;
   color: var(--muted);
 }
 .resume h2 {
   margin: 0 0 4px;
-  font-size: 22px;
+  font-size: 1.4667rem;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -145,7 +145,7 @@
 .resume .meta {
   margin: 0;
   white-space: normal;
-  font-size: 13px;
+  font-size: 0.8667rem;
   color: var(--muted);
 }
 .resume-go {
@@ -180,7 +180,7 @@
   cursor: pointer;
 }
 .tabs-line button .n {
-  font-size: 13px;
+  font-size: 0.8667rem;
   color: var(--muted);
   opacity: 0.75;
   font-variant-numeric: tabular-nums;
@@ -258,7 +258,7 @@
 }
 .lib-empty .lib-empty-hint {
   margin: 20px 0 0;
-  font-size: 13px;
+  font-size: 0.8667rem;
 }
 
 /* Books */
@@ -344,7 +344,7 @@
   padding: 12px;
   text-align: center;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 0.8667rem;
   line-height: 1.25;
   color: var(--muted);
 }
@@ -367,7 +367,7 @@
 .authors,
 .meta {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8667rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -407,7 +407,7 @@
   margin: 0 auto;
   padding: 20px 32px max(24px, env(safe-area-inset-bottom));
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8667rem;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -417,6 +417,8 @@
   margin: 0;
 }
 .lib-diag summary {
+  min-height: 24px;
+  align-content: center;
   cursor: pointer;
 }
 .lib-diag[open] summary {
@@ -454,7 +456,7 @@
     width: 64px;
   }
   .resume h2 {
-    font-size: 17px;
+    font-size: 1.1333rem;
   }
   .resume .resume-go {
     display: none; /* the whole card's cover and title open the book */
@@ -518,7 +520,7 @@
 }
 .pop-title {
   margin: 14px 0 8px;
-  font-size: 13px;
+  font-size: 0.8667rem;
   font-weight: 600;
   color: var(--muted);
 }
@@ -578,7 +580,7 @@
 }
 .found > h2 {
   margin: 0 0 4px;
-  font-size: 22px;
+  font-size: 1.4667rem;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
@@ -587,14 +589,14 @@
 }
 .found .meta {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8667rem;
 }
 .found-book {
   margin-top: 28px;
 }
 .found-book h3 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: 1rem;
   font-weight: 600;
 }
 .found-book ul {
@@ -622,7 +624,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: 14px;
+  font-size: 0.9333rem;
   color: var(--accent);
 }
 .found mark {
@@ -630,4 +632,21 @@
   border-radius: 2px;
   background: #ffe066;
   color: #0f0f10;
+}
+
+.lib-update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lib-foot .link {
+  min-height: 24px;
+}
+
+/* Very narrow, or large text (em follows the browser's font size): the logo is enough. */
+@media (max-width: 23em) {
+  .wordmark span {
+    display: none;
+  }
 }

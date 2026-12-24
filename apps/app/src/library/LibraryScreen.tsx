@@ -4,6 +4,7 @@ import { useDismiss } from '../app/useDismiss';
 import { formatBytes, timeAgo } from '../app/format';
 import { bookHref } from '../app/router';
 import { getServices } from '../app/services';
+import { applyUpdate, installApp, useOffline } from '../app/offline';
 import { TextResults } from './TextResults';
 import { usePrepareBooks } from './usePrepareBooks';
 import { useTextSearch } from './useTextSearch';
@@ -144,6 +145,7 @@ export function LibraryScreen() {
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => updateSettings({ [k]: v } as Partial<Settings>);
 
+  const offline = useOffline();
   const preparing = usePrepareBooks(books, busy !== null);
   const text = useTextSearch(query, { refresh: preparing.ready });
 
@@ -214,6 +216,15 @@ export function LibraryScreen() {
 
       <main className="lib-main">
         <h1>Library</h1>
+
+        {offline.update && (
+          <p className="lib-busy lib-update" role="status">
+            A new version is ready.
+            <button type="button" className="btn" onClick={applyUpdate}>
+              Update
+            </button>
+          </p>
+        )}
 
         {busy && (
           <p className="lib-busy" role="status">
@@ -373,6 +384,19 @@ export function LibraryScreen() {
             </>
           )}
         </p>
+        {offline.ready && (
+          <p data-testid="offline-ready">
+            Works offline
+            {offline.installable && (
+              <>
+                {' · '}
+                <button type="button" className="link" onClick={() => void installApp()}>
+                  Install the app
+                </button>
+              </>
+            )}
+          </p>
+        )}
         <details className="lib-diag">
           <summary>Diagnostics</summary>
           <a href="#/system">System check</a> · <a href="#/pageturn">Page-turn demo</a>

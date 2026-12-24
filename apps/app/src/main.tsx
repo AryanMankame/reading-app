@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App as SystemCheck } from './App';
+import { startOffline } from './app/offline';
 import { useRoute } from './app/router';
 import { LibraryScreen } from './library/LibraryScreen';
 import '@fontsource-variable/geist';
@@ -36,6 +37,8 @@ function Root() {
       return <LibraryScreen />;
   }
 }
+
+void startOffline();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
