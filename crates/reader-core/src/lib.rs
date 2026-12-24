@@ -13,6 +13,7 @@ pub mod anchor;
 pub mod epub;
 pub mod id;
 pub mod layout;
+pub mod search;
 pub mod types;
 
 pub use anchor::{QuoteMatch, find_quote};
@@ -35,6 +36,7 @@ pub fn core_info() -> CoreInfo {
     CoreInfo {
         core_version: CORE_VERSION.to_string(),
         parser_version: PARSER_VERSION,
+        search_version: search::SEARCH_VERSION,
     }
 }
 

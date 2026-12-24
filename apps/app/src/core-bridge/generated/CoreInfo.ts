@@ -3,4 +3,4 @@
 /**
  * Static facts about the core.
  */
-export type CoreInfo = { coreVersion: string, parserVersion: number, };
+export type CoreInfo = { coreVersion: string, parserVersion: number, searchVersion: number, };

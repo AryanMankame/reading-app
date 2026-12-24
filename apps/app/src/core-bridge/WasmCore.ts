@@ -1,5 +1,5 @@
 import { RpcClient } from '../lib/rpc';
-import type { CoreApi, CoreInfo, DocumentModel, EpubBook, Greeting, PageInput, PageLayout, QuoteMatch, QuoteQuery } from './CoreApi';
+import type { Candidate, CoreApi, IndexedText, IndexStats, ParsedQuery, RankedHit, CoreInfo, DocumentModel, EpubBook, Greeting, PageInput, PageLayout, QuoteMatch, QuoteQuery } from './CoreApi';
 import type { CoreWorkerHandlers } from './core.worker';
 
 /** CoreApi backed by reader-core compiled to WASM, running in a Web Worker. */
@@ -61,6 +61,18 @@ export class WasmCore implements CoreApi {
 
   epubClose(id: number): Promise<void> {
     return this.rpc.call('epubClose', id);
+  }
+
+  indexTexts(texts: string[]): Promise<IndexedText[]> {
+    return this.rpc.call('indexTexts', texts);
+  }
+
+  parseQuery(input: string): Promise<ParsedQuery> {
+    return this.rpc.call('parseQuery', input);
+  }
+
+  rankHits(query: ParsedQuery, stats: IndexStats, candidates: Candidate[], limit: number): Promise<RankedHit[]> {
+    return this.rpc.call('rankHits', query, stats, candidates, limit);
   }
 
   dispose(): void {

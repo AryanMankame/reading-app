@@ -15,6 +15,7 @@ use ts_rs::TS;
 pub struct CoreInfo {
     pub core_version: String,
     pub parser_version: u32,
+    pub search_version: u32,
 }
 
 /// Result of the M0 hello call.

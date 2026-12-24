@@ -4,12 +4,12 @@
  * Running the core off the main thread keeps the UI (and later the page-curl
  * animation) smooth even while the core parses a 1,000-page book.
  */
-import init, { Analyzer, coreInfo, EpubFile, findQuote, hello, layoutPage, uuidV7 } from './wasm-pkg/reader_wasm.js';
+import init, { Analyzer, coreInfo, EpubFile, findQuote, hello, indexTexts, layoutPage, parseQuery, rankHits, uuidV7 } from './wasm-pkg/reader_wasm.js';
 import { serveRpc, withTransfer } from '../lib/rpc';
 import type { CoreInfo } from './generated/CoreInfo';
 import type { Greeting } from './generated/Greeting';
 import type { QuoteMatch } from './generated/QuoteMatch';
-import type { QuoteQuery } from './CoreApi';
+import type { Candidate, IndexedText, IndexStats, ParsedQuery, QuoteQuery, RankedHit } from './CoreApi';
 import type { DocumentModel } from './generated/DocumentModel';
 import type { EpubBook } from './generated/EpubBook';
 import type { PageInput } from './generated/PageInput';
@@ -86,6 +86,10 @@ const handlers = {
     epubs.get(id)?.free();
     epubs.delete(id);
   },
+  indexTexts: (texts: string[]): IndexedText[] => JSON.parse(indexTexts(JSON.stringify(texts))) as IndexedText[],
+  parseQuery: (input: string): ParsedQuery => JSON.parse(parseQuery(input)) as ParsedQuery,
+  rankHits: (query: ParsedQuery, stats: IndexStats, candidates: Candidate[], limit: number): RankedHit[] =>
+    JSON.parse(rankHits(JSON.stringify(query), JSON.stringify(stats), JSON.stringify(candidates), limit)) as RankedHit[],
 };
 
 export type CoreWorkerHandlers = typeof handlers;

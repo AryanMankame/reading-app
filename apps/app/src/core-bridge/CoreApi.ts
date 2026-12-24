@@ -5,7 +5,13 @@ import type { DocumentModel } from './generated/DocumentModel';
 import type { PageInput } from './generated/PageInput';
 import type { PageLayout } from './generated/PageLayout';
 import type { EpubBook } from './generated/EpubBook';
+import type { Candidate } from './generated/Candidate';
+import type { IndexedText } from './generated/IndexedText';
+import type { IndexStats } from './generated/IndexStats';
+import type { ParsedQuery } from './generated/ParsedQuery';
+import type { RankedHit } from './generated/RankedHit';
 
+export type { Candidate, IndexedText, IndexStats, ParsedQuery, RankedHit };
 export type { CoreInfo, DocumentModel, EpubBook, Greeting, PageInput, PageLayout, QuoteMatch };
 
 export interface QuoteQuery {
@@ -58,5 +64,10 @@ export interface CoreApi {
   /** A file inside an open EPUB, such as an image. */
   epubResource(id: number, path: string): Promise<Uint8Array | null>;
   epubClose(id: number): Promise<void>;
+  /** The terms of each text, as the search index stores them (reader-core search). */
+  indexTexts(texts: string[]): Promise<IndexedText[]>;
+  parseQuery(input: string): Promise<ParsedQuery>;
+  /** Score candidates with BM25 and make their snippets, best first. */
+  rankHits(query: ParsedQuery, stats: IndexStats, candidates: Candidate[], limit: number): Promise<RankedHit[]>;
   dispose(): void;
 }

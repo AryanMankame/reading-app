@@ -118,3 +118,41 @@ impl EpubFile {
         self.inner.resource(path)
     }
 }
+
+fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, JsError> {
+    serde_json::from_str(json).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// JSON `string[]` in, JSON `IndexedText[]` out: what the search index stores.
+#[wasm_bindgen(js_name = indexTexts)]
+pub fn index_texts(texts: &str) -> Result<String, JsError> {
+    let texts: Vec<String> = from_json(texts)?;
+    let out: Vec<_> = texts
+        .iter()
+        .map(|t| reader_core::search::index_text(t))
+        .collect();
+    to_json(&out)
+}
+
+/// JSON `ParsedQuery` of what the reader typed.
+#[wasm_bindgen(js_name = parseQuery)]
+pub fn parse_query(input: &str) -> Result<String, JsError> {
+    to_json(&reader_core::search::parse_query(input))
+}
+
+/// JSON `RankedHit[]`, best first.
+#[wasm_bindgen(js_name = rankHits)]
+pub fn rank_hits(
+    query: &str,
+    stats: &str,
+    candidates: &str,
+    limit: usize,
+) -> Result<String, JsError> {
+    let candidates: Vec<reader_core::search::Candidate> = from_json(candidates)?;
+    to_json(&reader_core::search::rank(
+        &from_json(query)?,
+        &from_json(stats)?,
+        &candidates,
+        limit,
+    ))
+}
